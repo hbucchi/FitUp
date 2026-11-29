@@ -1,74 +1,114 @@
 /* ─── Micenae design tokens ───────────────────────────────────────────────
-   Palette drawn from Aegean materials: marble, bronze, deep sea, and the
-   ochre / terracotta of painted pottery. Kept muted so it reads as a serious tool. */
-:root {
-  --bg: #f4f1ea;
-  --surface: #fffdf8;
-  --surface-2: #f8f5ee;
-  --ink: #1c212b;
-  --ink-2: #444a56;
-  --muted: #7a7d86;
-  --line: #e4ddcf;
-  --accent: #9a6b32;       /* bronze */
-  --accent-soft: #f1e6d6;
-  --accent-ink: #ffffff;
-  --sea: #24536f;          /* deep Aegean */
-  --protein: #2f6a8c;
-  --carbs: #c08f36;
-  --fat: #b0543c;
-  --good: #4f7d55;
-  --danger: #a8402f;
-  --shadow: 0 1px 2px rgba(40, 30, 10, 0.06), 0 6px 20px rgba(40, 30, 10, 0.05);
-  --radius: 14px;
-  --font-display: 'Cormorant Garamond', 'Times New Roman', serif;
-  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --bg: #111318;
-    --surface: #1a1d24;
-    --surface-2: #20242c;
-    --ink: #ece6da;
-    --ink-2: #c4beb2;
-    --muted: #8f8f98;
-    --line: #2b2f39;
-    --accent: #c9965a;
-    --accent-soft: #2e271e;
-    --accent-ink: #15130f;
-    --sea: #6ea3c2;
-    --protein: #6ea3c2;
-    --carbs: #d6ab5c;
-    --fat: #d27a62;
-    --good: #84b38a;
-    --danger: #e07b69;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
-    color-scheme: dark;
-  }
-}
-
-:root[data-theme='dark'] {
-  --bg: #111318;
-  --surface: #1a1d24;
-  --surface-2: #20242c;
-  --ink: #ece6da;
-  --ink-2: #c4beb2;
-  --muted: #8f8f98;
-  --line: #2b2f39;
-  --accent: #c9965a;
-  --accent-soft: #2e271e;
-  --accent-ink: #15130f;
-  --sea: #6ea3c2;
-  --protein: #6ea3c2;
-  --carbs: #d6ab5c;
-  --fat: #d27a62;
-  --good: #84b38a;
-  --danger: #e07b69;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
+   Sephora-inspired crisp editorial typography & luxury surfaces across 5
+   user-selectable themes. Default: Forest Green (not too dark). */
+:root,
+:root[data-theme='forest'] {
+  --bg: #1e352b;
+  --surface: #264236;
+  --surface-2: #2e4f41;
+  --ink: #f4f6f3;
+  --ink-2: #d3ddd7;
+  --muted: #9eb5aa;
+  --line: #3c6050;
+  --accent: #d8bc8e;
+  --accent-soft: #335243;
+  --accent-ink: #16261f;
+  --sea: #7cc4b2;
+  --protein: #7cc4b2;
+  --carbs: #e0be78;
+  --fat: #df8c78;
+  --good: #7fd19a;
+  --danger: #f08373;
+  --shadow: 0 1px 2px rgba(8, 18, 13, 0.22), 0 8px 24px rgba(8, 18, 13, 0.16);
+  --radius: 12px;
+  --font-display: 'Montserrat', 'Helvetica Neue', system-ui, sans-serif;
+  --font-body: 'DM Sans', 'Helvetica Neue', system-ui, -apple-system, 'Segoe UI', sans-serif;
   color-scheme: dark;
 }
 
+:root[data-theme='light'] {
+  --bg: #ffffff;
+  --surface: #fafafa;
+  --surface-2: #f2f2f2;
+  --ink: #0a0a0a;
+  --ink-2: #333333;
+  --muted: #6e6e73;
+  --line: #e4e4e7;
+  --accent: #111111;
+  --accent-soft: #efefef;
+  --accent-ink: #ffffff;
+  --sea: #cf112c;
+  --protein: #1d5b79;
+  --carbs: #b88424;
+  --fat: #b84a39;
+  --good: #2d7a4d;
+  --danger: #cf112c;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 18px rgba(0, 0, 0, 0.04);
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  --bg: #111113;
+  --surface: #1a1a1e;
+  --surface-2: #242429;
+  --ink: #f7f7f8;
+  --ink-2: #cfcfd6;
+  --muted: #8e8e98;
+  --line: #2e2e35;
+  --accent: #f5f5f7;
+  --accent-soft: #2a2a30;
+  --accent-ink: #111113;
+  --sea: #e6495c;
+  --protein: #73b0cf;
+  --carbs: #e0b768;
+  --fat: #de8472;
+  --good: #78c892;
+  --danger: #f06e7a;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.35), 0 10px 26px rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
+}
+
+:root[data-theme='sage'] {
+  --bg: #eef4ef;
+  --surface: #f8fbf8;
+  --surface-2: #e3ede5;
+  --ink: #16291e;
+  --ink-2: #344d3e;
+  --muted: #627a6c;
+  --line: #cdded1;
+  --accent: #2d5a43;
+  --accent-soft: #dcebe0;
+  --accent-ink: #ffffff;
+  --sea: #1f6a64;
+  --protein: #25687a;
+  --carbs: #b3842b;
+  --fat: #b05340;
+  --good: #2f7d4e;
+  --danger: #b83a32;
+  --shadow: 0 1px 2px rgba(22, 41, 30, 0.06), 0 6px 20px rgba(22, 41, 30, 0.05);
+  color-scheme: light;
+}
+
+:root[data-theme='navy'] {
+  --bg: #18263b;
+  --surface: #20324d;
+  --surface-2: #293f5f;
+  --ink: #f2f5fa;
+  --ink-2: #ccd7e8;
+  --muted: #93a8c6;
+  --line: #365075;
+  --accent: #d9be90;
+  --accent-soft: #2d4466;
+  --accent-ink: #121d2e;
+  --sea: #7ab8db;
+  --protein: #7ab8db;
+  --carbs: #e3c17a;
+  --fat: #e08d7b;
+  --good: #7ed1a0;
+  --danger: #f08078;
+  --shadow: 0 1px 2px rgba(6, 12, 24, 0.25), 0 8px 24px rgba(6, 12, 24, 0.2);
+  color-scheme: dark;
+}
 
 * { box-sizing: border-box; }
 html, body { margin: 0; }
@@ -106,18 +146,15 @@ a { color: var(--accent); }
 .brand-name {
   font-family: var(--font-display);
   font-weight: 700;
-  font-size: 24px;
-  letter-spacing: 0.14em;
+  font-size: 19px;
+  letter-spacing: 0.22em;
   text-transform: uppercase;
   color: var(--ink);
 }
 .meander {
-  height: 8px;
-  margin: 0 -16px 14px;
-  opacity: 0.35;
-  color: var(--accent);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='8' viewBox='0 0 16 8'%3E%3Cpath d='M0 7.5H6.5V1.5H12.5V5.5H9.5V3.5' fill='none' stroke='%239a6b32' stroke-width='1'/%3E%3C/svg%3E");
-  background-repeat: repeat-x;
+  height: 1px;
+  margin: 0 -16px 16px;
+  background: var(--line);
 }
 
 .tabbar {
@@ -125,8 +162,8 @@ a { color: var(--accent); }
   left: 0; right: 0; bottom: 0;
   display: flex;
   justify-content: center;
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-  backdrop-filter: blur(10px);
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  backdrop-filter: blur(12px);
   border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
   z-index: 10;
@@ -141,29 +178,30 @@ a { color: var(--accent); }
   flex-direction: column;
   align-items: center;
   gap: 3px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.04em;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 .tab[aria-current='page'] { color: var(--accent); }
-.tab svg { width: 22px; height: 22px; }
+.tab svg { width: 21px; height: 21px; }
 
 /* ─── Type ─── */
-h1, h2, h3 { margin: 0; font-weight: 600; }
-.h-display { font-family: var(--font-display); font-weight: 600; font-size: 30px; line-height: 1.1; letter-spacing: 0.01em; }
+h1, h2, h3 { margin: 0; font-weight: 700; }
+.h-display { font-family: var(--font-display); font-weight: 700; font-size: 26px; line-height: 1.15; letter-spacing: -0.02em; }
 .h-section {
   font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
 }
-.eyebrow { font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.eyebrow { font-family: var(--font-display); font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted); font-weight: 700; }
 .muted { color: var(--muted); }
 .small { font-size: 13px; }
 .tiny { font-size: 11.5px; }
 .num { font-variant-numeric: tabular-nums; }
-.big-num { font-family: var(--font-display); font-weight: 700; font-size: 34px; line-height: 1; }
+.big-num { font-family: var(--font-display); font-weight: 700; font-size: 30px; line-height: 1; letter-spacing: -0.02em; }
 
 /* ─── Surfaces ─── */
 .card {

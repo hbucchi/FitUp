@@ -162,7 +162,7 @@ export interface PointsSummary {
  * Total points with the daily cap and, when `today` is given, the inactivity drain applied day by
  * day in order (so a later workout earns on top of what was left, and the total can't go below 0).
  */
-export function trainingPoints(entries: TrainingEntry[], exercises: Exercise[], bodyLog: BodyLog[], profileWeightKg: number, today?: string): PointsSummary {
+export function trainingPoints(entries: TrainingEntry[], exercises: Exercise[], bodyLog: BodyLog[], profileWeightKg: number, today?: string, paused = false): PointsSummary {
   const byId = new Map(exercises.map((e) => [e.id, e]));
   const logs = [...bodyLog].sort((a, b) => a.date.localeCompare(b.date));
   const raw = new Map<string, { id: string; pts: number }[]>();
@@ -182,7 +182,7 @@ export function trainingPoints(entries: TrainingEntry[], exercises: Exercise[], 
     byDate.set(date, sum * scale);
     earned += sum * scale;
   }
-  if (!today || byDate.size === 0) return { total: earned, earned, lost: 0, idleDays: 0, drainToday: 0, drainTomorrow: 0, byDate, byEntry };
+  if (!today || byDate.size === 0 || paused) return { total: earned, earned, lost: 0, idleDays: 0, drainToday: 0, drainTomorrow: 0, byDate, byEntry };
 
   // walk the calendar from the first workout to today
   const days = [...byDate.entries()].map(([d, p]) => [toDay(d), p] as const).sort((a, b) => a[0] - b[0]);

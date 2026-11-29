@@ -11,7 +11,9 @@ import { CheckInSheet, checkInSummary } from './CheckIn';
 import { SymptomSheet } from './SymptomSheet';
 import { BowelSheet, bristolBand, bristolTone } from './BowelSheet';
 import { HabitsCard } from './HabitSheet';
+import { SupplementsCard } from './SupplementsCard';
 import { VoiceLogSheet } from './VoiceLog';
+import { cyclePhase } from '../../domain/metrics';
 import { t } from '../../i18n';
 
 const DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => t(d).charAt(0));
@@ -41,12 +43,22 @@ function Trend({ days }: { days: { date: string; sleep?: number; mood?: number }
 
 export function Wellbeing() {
   const today = todayISO();
+  const profile = useStore((s) => s.profile);
+  const setProfile = useStore((s) => s.setProfile);
   const checkIns = useStore((s) => s.checkIns);
   const symptoms = useStore((s) => s.symptoms);
   const bowel = useStore((s) => s.bowelMovements ?? []);
   const assistantOn = agentReady(useAssistant());
   const [modal, setModal] = useState<'checkin' | 'symptom' | 'bowel' | 'voice' | { edit: Symptom } | { bowel: BowelMovement } | null>(null);
   const [showDigestion, setShowDigestion] = useState(false);
+
+  const cycle = profile?.cycleTracking ? cyclePhase(profile.cycleStarts, today) : undefined;
+  const logPeriodStart = () => {
+    if (!profile) return;
+    const prev = profile.cycleStarts ?? [];
+    if (prev.includes(today)) return;
+    setProfile({ ...profile, cycleStarts: [...prev, today].sort() });
+  };
 
   const todayCheckIn = checkIns.find((c) => c.date === today);
   const todaySymptoms = symptoms.filter((s) => s.date === today).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
@@ -106,6 +118,28 @@ export function Wellbeing() {
       </div>
 
       <HabitsCard date={today} />
+      <SupplementsCard date={today} />
+
+      {profile?.cycleTracking && (
+        <section className="card">
+          <div className="card-head">
+            <h2 className="h-section">{t('Cycle')}</h2>
+            <button className="btn ghost tiny" onClick={logPeriodStart}>{t('Log period start')}</button>
+          </div>
+          {cycle ? (
+            <>
+              <div className="small">
+                <strong>{t('Day {n}', { n: cycle.day })}</strong> · {t(cycle.phase === 'menstrual' ? 'Menstrual' : cycle.phase === 'follicular' ? 'Follicular' : cycle.phase === 'ovulatory' ? 'Ovulatory' : 'Luteal')}
+              </div>
+              {cycle.phase === 'luteal' && (
+                <div className="tiny muted" style={{ marginTop: 4 }}>{t('Luteal phase: temporary water retention is normal when evaluating scale weight.')}</div>
+              )}
+            </>
+          ) : (
+            <p className="muted small" style={{ margin: 0 }}>{t('Tap “Log period start” on day 1 to track cycle phases.')}</p>
+          )}
+        </section>
+      )}
 
       <section className="card flush">
         <div className="meal-head"><h2 className="h-section">{t('Today')}</h2></div>

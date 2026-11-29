@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import type { ActivityLevel, Goal, Profile, Sex } from '../../domain/types';
+import type { ActivityLevel, Allergen, DietType, Goal, Profile, Sex } from '../../domain/types';
+import { ALLERGENS } from '../../domain/types';
 import { ACTIVITY_LABEL, GOAL_LABEL } from '../../domain/metrics';
 import { NumberField, Segmented } from '../components/Fields';
 import { t } from '../../i18n';
@@ -11,6 +12,22 @@ type Draft = Omit<Profile, 'createdAt' | 'heightCm' | 'weightKg' | 'bodyFatPct' 
 const BF_GUIDE: Record<Sex, string> = {
   male: t('Visible abs ≈ 10–12% · athletic 13–17% · average 18–25%'),
   female: t('Visible abs ≈ 16–19% · athletic 20–24% · average 25–32%'),
+};
+
+const DIET_LABEL: Record<DietType, string> = {
+  omnivore: t('Omnivore'),
+  vegetarian: t('Vegetarian'),
+  vegan: t('Vegan'),
+  pescatarian: t('Pescatarian'),
+};
+
+const ALLERGEN_LABEL: Record<Allergen, string> = {
+  dairy: t('Dairy'),
+  gluten: t('Gluten'),
+  nuts: t('Nuts'),
+  soy: t('Soy'),
+  eggs: t('Eggs'),
+  shellfish: t('Shellfish'),
 };
 
 export function ProfileForm({ initial, submitLabel, onSubmit }: {
@@ -25,8 +42,18 @@ export function ProfileForm({ initial, submitLabel, onSubmit }: {
     bodyFatPct: initial?.bodyFatPct ?? '',
     activity: initial?.activity ?? 'moderate',
     goal: initial?.goal ?? 'recomp',
+    diet: initial?.diet ?? 'omnivore',
+    allergens: initial?.allergens ?? [],
+    cycleTracking: initial?.cycleTracking ?? false,
+    cycleStarts: initial?.cycleStarts,
+    equipment: initial?.equipment,
+    rankPauseUntil: initial?.rankPauseUntil,
   });
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
+  const toggleAllergen = (a: Allergen) => {
+    const cur = d.allergens ?? [];
+    set('allergens', cur.includes(a) ? cur.filter((x) => x !== a) : [...cur, a]);
+  };
   const year = new Date().getFullYear();
 
   const errors: string[] = [];
@@ -82,6 +109,28 @@ export function ProfileForm({ initial, submitLabel, onSubmit }: {
           {Object.entries(GOAL_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
         </select>
       </label>
+      <label className="field">
+        {t('Diet')}
+        <select className="input" value={d.diet ?? 'omnivore'} onChange={(e) => set('diet', e.target.value as DietType)}>
+          {(Object.keys(DIET_LABEL) as DietType[]).map((k) => <option key={k} value={k}>{DIET_LABEL[k]}</option>)}
+        </select>
+      </label>
+      <div className="field">
+        <span>{t('Allergens / exclusions')}</span>
+        <div className="chips">
+          {ALLERGENS.map((a) => (
+            <button key={a} type="button" className="chip" aria-pressed={(d.allergens ?? []).includes(a)} onClick={() => toggleAllergen(a)}>
+              {ALLERGEN_LABEL[a]}
+            </button>
+          ))}
+        </div>
+      </div>
+      {d.sex === 'female' && (
+        <label className="row between" style={{ padding: '4px 0' }}>
+          <span className="small">{t('Track menstrual cycle in Wellbeing')}</span>
+          <input type="checkbox" checked={!!d.cycleTracking} onChange={(e) => set('cycleTracking', e.target.checked)} />
+        </label>
+      )}
       {touched && errors.length > 0 && <div className="error">{errors.map((e) => <div key={e}>{e}</div>)}</div>}
       <button className="btn primary block" type="submit">{submitLabel}</button>
     </form>

@@ -129,3 +129,63 @@ export function idealGap(p: Profile): IdealGap {
 export function exerciseKcal(met: number, weightKg: number, minutes: number): number {
   return Math.round(met * weightKg * (minutes / 60));
 }
+
+/** Daily fluid target (ml): ~35 ml/kg baseline + 10 ml per minute of training, floor 1500 ml. */
+export function dailyWaterTargetMl(weightKg: number, trainingMinutes = 0): number {
+  return Math.max(1500, Math.round((weightKg * 35 + trainingMinutes * 10) / 50) * 50);
+}
+
+/**
+ * US Navy circumference body-fat % estimate (Hodgdon & Beckett, 1984).
+ * Measurements in cm. Returns undefined if inputs are physiologically invalid.
+ */
+export function navyBodyFatPct(sex: Sex, heightCm: number, waistCm: number, neckCm: number, hipCm?: number): number | undefined {
+  if (!(heightCm > 100 && waistCm > 40 && neckCm > 20)) return undefined;
+  if (sex === 'male') {
+    if (waistCm <= neckCm) return undefined;
+    const bf = 495 / (1.0324 - 0.19077 * Math.log10(waistCm - neckCm) + 0.15456 * Math.log10(heightCm)) - 450;
+    return Number.isFinite(bf) ? Math.round(Math.max(3, Math.min(55, bf)) * 10) / 10 : undefined;
+  }
+  if (!(hipCm && hipCm > 50) || waistCm + hipCm <= neckCm) return undefined;
+  const bf = 495 / (1.29579 - 0.35004 * Math.log10(waistCm + hipCm - neckCm) + 0.221 * Math.log10(heightCm)) - 450;
+  return Number.isFinite(bf) ? Math.round(Math.max(8, Math.min(60, bf)) * 10) / 10 : undefined;
+}
+
+/** 7-day rolling mean weight for each weigh-in point (smooths daily water fluctuations). */
+export function rollingWeightAverage(logs: { date: string; weightKg: number }[], windowDays = 7): { date: string; weightKg: number; avgKg: number }[] {
+  const sorted = [...logs].sort((a, b) => a.date.localeCompare(b.date));
+  return sorted.map((entry) => {
+    const tEnd = Date.parse(entry.date);
+    const tStart = tEnd - (windowDays - 1) * 86400000;
+    const win = sorted.filter((x) => {
+      const tx = Date.parse(x.date);
+      return tx >= tStart && tx <= tEnd;
+    });
+    const avgKg = win.reduce((s, x) => s + x.weightKg, 0) / win.length;
+    return { date: entry.date, weightKg: entry.weightKg, avgKg: Math.round(avgKg * 100) / 100 };
+  });
+}
+
+export type CyclePhase = 'menstrual' | 'follicular' | 'ovulatory' | 'luteal';
+
+/** Estimate cycle day and phase from recorded period start dates (defaults to 28-day cycle). */
+export function cyclePhase(starts: string[] | undefined, date: string): { day: number; phase: CyclePhase; cycleLength: number } | undefined {
+  if (!starts?.length) return undefined;
+  const past = [...starts].filter((d) => d <= date).sort();
+  if (!past.length) return undefined;
+  let cycleLength = 28;
+  if (past.length >= 2) {
+    const gaps: number[] = [];
+    for (let i = 1; i < past.length; i++) {
+      const g = Math.round((Date.parse(past[i]) - Date.parse(past[i - 1])) / 86400000);
+      if (g >= 21 && g <= 40) gaps.push(g);
+    }
+    if (gaps.length) cycleLength = Math.round(gaps.reduce((a, b) => a + b, 0) / gaps.length);
+  }
+  const lastStart = past[past.length - 1];
+  const diff = Math.round((Date.parse(date) - Date.parse(lastStart)) / 86400000);
+  if (diff > cycleLength + 14) return undefined; // stale data
+  const day = (diff % cycleLength) + 1;
+  const phase: CyclePhase = day <= 5 ? 'menstrual' : day <= Math.round(cycleLength * 0.45) ? 'follicular' : day <= Math.round(cycleLength * 0.57) ? 'ovulatory' : 'luteal';
+  return { day, phase, cycleLength };
+}

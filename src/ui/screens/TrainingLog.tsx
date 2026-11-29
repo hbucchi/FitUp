@@ -83,6 +83,8 @@ export function TrainingLogSheet({ date, exercise: ex0, entry, onClose, onBack }
   const [duration, setDuration] = useState<number | ''>(entry?.durationMin ?? (exercise.kind === 'aerobic' ? 30 : ''));
   const [distance, setDistance] = useState<number | ''>(entry?.distanceKm ?? '');
   const [intensity, setIntensity] = useState<Intensity>('moderate');
+  const [sRpe, setSRpe] = useState<number | undefined>(entry?.sRpe);
+  const [hrZone, setHrZone] = useState<1 | 2 | 3 | 4 | 5 | undefined>(entry?.hrZone);
   const [time, setTime] = useState(entry?.time ?? nowHHMM());
   const [notes, setNotes] = useState(entry?.notes ?? '');
 
@@ -93,16 +95,21 @@ export function TrainingLogSheet({ date, exercise: ex0, entry, onClose, onBack }
   });
   const kcal = est.kcal;
   const paceBased = !!est.speedKmh && /equation|cycling at/.test(est.method);
+  const paceMinPerKm = distance !== '' && Number(distance) > 0 && minutes > 0 ? minutes / Number(distance) : undefined;
+  const paceStr = paceMinPerKm != null ? `${Math.floor(paceMinPerKm)}:${String(Math.round((paceMinPerKm % 1) * 60)).padStart(2, '0')} /km` : undefined;
   const setAt = (i: number, patch: Partial<StrengthSet>) => setSets((s) => s.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   const submit = () => {
-    const t: TrainingEntry = {
+    const tr: TrainingEntry = {
       id: entry?.id ?? uid(), date: entry?.date ?? date, time, exerciseId: exercise.id, exerciseName: exercise.name, kind: exercise.kind,
       durationMin: minutes, distanceKm: distance === '' ? undefined : Number(distance),
-      sets: exercise.kind === 'strength' ? sets.filter((s) => s.reps > 0) : undefined, kcal, netKcal: est.netKcal, notes: notes.trim() || undefined,
+      sets: exercise.kind === 'strength' ? sets.filter((s) => s.reps > 0) : undefined, kcal, netKcal: est.netKcal,
+      ...(sRpe != null && { sRpe }),
+      ...(exercise.kind === 'aerobic' && hrZone != null && { hrZone }),
+      notes: notes.trim() || undefined,
     };
-    if (entry) updateTraining(t);
-    else addTraining(t);
+    if (entry) updateTraining(tr);
+    else addTraining(tr);
     onClose();
   };
 
@@ -116,7 +123,7 @@ export function TrainingLogSheet({ date, exercise: ex0, entry, onClose, onBack }
           <div className="row between" style={{ alignItems: 'flex-end' }}>
             <div>
               <div className="eyebrow">{t('Calories burned')}</div>
-              <div className="tiny muted">{minutes > 0 ? `${est.low}–${est.high}${paceBased ? t(' · from pace') : ''}` : t('enter a duration')}</div>
+              <div className="tiny muted">{minutes > 0 ? `${est.low}–${est.high}${paceBased ? t(' · from pace') : ''}${paceStr ? ` · ${paceStr}` : ''}` : t('enter a duration')}</div>
             </div>
             <div className="big-num num" style={{ fontSize: 30 }}>≈ {kcal}<span className="small muted" style={{ fontFamily: 'var(--font-body)' }}> kcal</span></div>
           </div>
@@ -162,8 +169,28 @@ export function TrainingLogSheet({ date, exercise: ex0, entry, onClose, onBack }
                 options={(Object.keys(INTENSITY) as Intensity[]).map((k) => ({ value: k, label: INTENSITY[k].label }))} />
             </div>
             )}
+            <div className="field">
+              <span>{t('Heart-rate zone (optional)')}</span>
+              <div className="chips">
+                {([1, 2, 3, 4, 5] as const).map((z) => (
+                  <button key={z} type="button" className="chip num" aria-pressed={hrZone === z} onClick={() => setHrZone(hrZone === z ? undefined : z)}>
+                    Z{z}
+                  </button>
+                ))}
+              </div>
+            </div>
           </>
         )}
+        <div className="field">
+          <span>{t('Session effort (RPE 1–10, optional)')}</span>
+          <div className="chips">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+              <button key={n} type="button" className="chip num" style={{ padding: '4px 10px' }} aria-pressed={sRpe === n} onClick={() => setSRpe(sRpe === n ? undefined : n)}>
+                {n}
+              </button>
+            ))}
+          </div>
+        </div>
         <label className="field" style={{ maxWidth: 160 }}>{t('Time')}<input className="input" type="time" value={time} onChange={(e) => setTime(e.target.value)} /></label>
         <label className="field">{t('Notes')}<textarea className="input" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder={t('How did it feel?')} /></label>
       </div>

@@ -1,27 +1,73 @@
-import { useState } from 'react';
-import type { Exercise, ExerciseKind } from '../../domain/types';
+import { useMemo, useState } from 'react';
+import type { Exercise, ExerciseKind, TrialKind } from '../../domain/types';
+import { TRIAL_KINDS } from '../../domain/types';
 import { prettyDate, todayISO } from '../../domain/dates';
-import { useStore } from '../../data/store';
+import { fmt } from '../../domain/nutrients';
+import { weeklyMuscleSets, workloadACWR } from '../../domain/weekly';
+import { uid, useStore } from '../../data/store';
 import { Sheet } from '../components/Sheet';
-import { IconArrows, IconBolt, IconLock, IconPlus, IconWave } from '../components/Icons';
-import { CustomExerciseForm, ExerciseList, TrainingLogSheet } from './TrainingLog';
+import { IconPlus } from '../components/Icons';
+import { CustomExerciseForm, ExerciseList, TrainingLogSheet, useExercises } from './TrainingLog';
 import { describeTraining } from './Diary';
 import { SessionSheet, shortPrescription } from './Session';
 import { estimateMinutes } from '../../domain/programs';
 import { t, tTitle } from '../../i18n';
 
-/** Baseline assessments that will seed automatic programming. */
-const TRIALS = [
-  { name: t('Trial of Strength'), desc: t('Push-ups, pull-ups and a squat test to set your starting loads.'), icon: IconBolt },
-  { name: t('Trial of Endurance'), desc: t('A timed run or row to estimate your aerobic capacity.'), icon: IconWave },
-  { name: t('Trial of Mobility'), desc: t('Hip, shoulder and hamstring range-of-motion checks.'), icon: IconArrows },
-];
+function TrialSheet({ onClose }: { onClose: () => void }) {
+  const saveTrial = useStore((s) => s.saveTrial);
+  const [kind, setKind] = useState<TrialKind>('squat_5rm');
+  const [value, setValue] = useState('');
+  const [note, setNote] = useState('');
+  const meta = TRIAL_KINDS[kind];
+
+  return (
+    <Sheet
+      title={t('Log trial')}
+      onClose={onClose}
+      footer={
+        <button
+          className="btn primary block"
+          disabled={!(Number(value) > 0)}
+          onClick={() => {
+            saveTrial({ id: uid(), date: todayISO(), kind, value: Number(value), note: note.trim() || undefined });
+            onClose();
+          }}
+        >
+          {t('Save')}
+        </button>
+      }
+    >
+      <div className="stack">
+        <label className="field">
+          {t('Assessment')}
+          <select className="input" value={kind} onChange={(e) => setKind(e.target.value as TrialKind)}>
+            {(Object.keys(TRIAL_KINDS) as TrialKind[]).map((k) => (
+              <option key={k} value={k}>{t(TRIAL_KINDS[k].label)} ({TRIAL_KINDS[k].unit})</option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          {t('Result')} ({meta.unit})
+          <input className="input num" type="number" inputMode="decimal" step="any" min={0} value={value} onChange={(e) => setValue(e.target.value)} placeholder="0" />
+        </label>
+        <label className="field">
+          {t('Note')}
+          <input className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('Optional')} />
+        </label>
+      </div>
+    </Sheet>
+  );
+}
 
 export function Training() {
   const entries = useStore((s) => s.trainingEntries);
+  const trials = useStore((s) => s.trials ?? []);
+  const removeTrial = useStore((s) => s.removeTrial);
+  const exercises = useExercises();
   const [kind, setKind] = useState<ExerciseKind>('strength');
   const [picked, setPicked] = useState<Exercise | null>(null);
   const [creating, setCreating] = useState(false);
+  const [trialOpen, setTrialOpen] = useState(false);
   const [openSession, setOpenSession] = useState<string | null>(null);
   const today = todayISO();
   const planned = useStore((s) => s.plannedSessions);
@@ -32,6 +78,27 @@ export function Training() {
     .sort((a, b) => a.date.localeCompare(b.date))[0];
   const recent = [...entries].sort((a, b) => (b.date + (b.time ?? '')).localeCompare(a.date + (a.time ?? ''))).slice(0, 6);
 
+  // Analytics: weekly muscle sets & ACWR (T-05, T-07)
+  const muscleSets = useMemo(() => weeklyMuscleSets(entries, exercises, today), [entries, exercises, today]);
+  const acwr = useMemo(() => workloadACWR(entries, today), [entries, today]);
+
+  // Personal best per trial kind (T-09)
+  const bestTrials = useMemo(() => {
+    const map = new Map<TrialKind, { best: number; latest: { id: string; date: string; value: number }; count: number }>();
+    for (const tr of trials) {
+      const lower = TRIAL_KINDS[tr.kind].lowerBetter;
+      const cur = map.get(tr.kind);
+      if (!cur) {
+        map.set(tr.kind, { best: tr.value, latest: tr, count: 1 });
+      } else {
+        const best = lower ? Math.min(cur.best, tr.value) : Math.max(cur.best, tr.value);
+        const latest = tr.date >= cur.latest.date ? tr : cur.latest;
+        map.set(tr.kind, { best, latest, count: cur.count + 1 });
+      }
+    }
+    return [...map.entries()];
+  }, [trials]);
+
   return (
     <>
       <h1 className="h-display" style={{ marginBottom: 14 }}>{t('Training')}</h1>
@@ -41,7 +108,7 @@ export function Training() {
           {todays.length ? todays.map((x) => (
             <div key={x.id}>
               <div className="eyebrow">{x.status === 'done' ? t('Done today') : t("Today's session")} · {t('week')} {x.week}</div>
-              <div className="h-section" style={{ fontSize: 22 }}>{tTitle(x.title)}</div>
+              <div className="h-section" style={{ fontSize: 20 }}>{tTitle(x.title)}</div>
               <ul className="small" style={{ margin: '8px 0 12px', paddingLeft: 0, listStyle: 'none', color: 'var(--ink-2)', lineHeight: 1.7 }}>
                 {x.exercises.map((e) => <li key={e.exerciseId}>{t(e.name)} <span className="muted">{shortPrescription(e)}</span></li>)}
               </ul>
@@ -59,22 +126,65 @@ export function Training() {
         </section>
       )}
 
+      {(muscleSets.length > 0 || acwr.status !== 'none') && (
+        <section className="card">
+          <div className="card-head">
+            <h2 className="h-section">{t('Weekly load & volume')}</h2>
+            {acwr.ratio != null && (
+              <span className="badge" style={acwr.status === 'high' ? { color: 'var(--danger)' } : undefined}>
+                ACWR {acwr.ratio.toFixed(2)}
+              </span>
+            )}
+          </div>
+          {acwr.status === 'high' && (
+            <div className="notice small" style={{ marginBottom: 10 }}>
+              {t('Workload spike (ACWR > 1.5) — keep intensity controlled to avoid overuse injury.')}
+            </div>
+          )}
+          {muscleSets.length > 0 && (
+            <div className="stack" style={{ gap: 8 }}>
+              <div className="tiny muted">{t('Hard sets per muscle (last 7 days · target 10–20)')}</div>
+              {muscleSets.slice(0, 8).map((m) => (
+                <div key={m.group}>
+                  <div className="row between tiny" style={{ marginBottom: 3 }}>
+                    <span>{t(m.group)}</span>
+                    <span className="num">{m.sets}</span>
+                  </div>
+                  <div className="bar">
+                    <span style={{ width: `${Math.min(100, (m.sets / 20) * 100)}%`, background: m.sets >= 10 ? 'var(--good)' : 'var(--accent)' }} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
       <section className="card">
         <div className="card-head">
           <h2 className="h-section">{t('The Trials')}</h2>
-          <span className="badge">{t('Coming soon')}</span>
+          <button className="btn ghost tiny" onClick={() => setTrialOpen(true)}><IconPlus width={15} height={15} /> {t('Log')}</button>
         </div>
-        <div className="stack" style={{ gap: 8 }}>
-          {TRIALS.map((trial) => (
-            <div className="trial" key={trial.name}>
-              <div className="glyph"><trial.icon /></div>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 600 }}>{trial.name}</div>
-              </div>
-              <IconLock width={16} height={16} style={{ color: 'var(--muted)' }} />
-            </div>
-          ))}
-        </div>
+        {bestTrials.length === 0 ? (
+          <p className="small muted" style={{ margin: 0 }}>
+            {t('Baseline strength, endurance and bodyweight tests (5RM lifts, 5 km run, max pull-ups, plank).')}
+          </p>
+        ) : (
+          <ul className="list">
+            {bestTrials.map(([k, info]) => (
+              <li key={k} className="row between" style={{ padding: '8px 0', borderTop: '1px solid var(--line)' }}>
+                <div>
+                  <div style={{ fontWeight: 600 }}>{t(TRIAL_KINDS[k].label)}</div>
+                  <div className="tiny muted">{t('Best: {v} {u}', { v: fmt(info.best, 1), u: TRIAL_KINDS[k].unit })} · {prettyDate(info.latest.date)}</div>
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <span className="badge sea num">{fmt(info.latest.value, 1)} {TRIAL_KINDS[k].unit}</span>
+                  <button className="btn ghost danger tiny" style={{ minHeight: 0, padding: '2px 6px' }} onClick={() => removeTrial(info.latest.id)}>×</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
       </section>
 
       {recent.length > 0 && (
@@ -85,7 +195,7 @@ export function Training() {
               <li key={tr.id} className="list-item">
                 <div className="main">
                   <div className="title">{t(tr.exerciseName)}</div>
-                  <div className="sub">{prettyDate(tr.date)} · {describeTraining(tr)}</div>
+                  <div className="sub">{prettyDate(tr.date)} · {describeTraining(tr)}{tr.sRpe ? ` · RPE ${tr.sRpe}` : ''}{tr.hrZone ? ` · Z${tr.hrZone}` : ''}</div>
                 </div>
                 <div className="kcal">{tr.kcal}</div>
               </li>
@@ -102,6 +212,7 @@ export function Training() {
 
       {openSession && <SessionSheet sessionId={openSession} onClose={() => setOpenSession(null)} />}
       {picked && <TrainingLogSheet date={todayISO()} exercise={picked} onClose={() => setPicked(null)} />}
+      {trialOpen && <TrialSheet onClose={() => setTrialOpen(false)} />}
       {creating && (
         <Sheet title={t('New exercise')} onClose={() => setCreating(false)}>
           <CustomExerciseForm kind={kind} onSaved={(e) => { setCreating(false); setKind(e.kind); }} />

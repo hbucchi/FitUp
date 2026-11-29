@@ -26,13 +26,13 @@ import { useStore, type AppState } from '../data/store';
  * Firestore's persistent cache makes both directions work offline.
  */
 
-export const COLLECTIONS = ['foodEntries', 'trainingEntries', 'customFoods', 'customExercises', 'bodyLog', 'plannedSessions', 'checkIns', 'symptoms', 'bowelMovements', 'habits', 'habitLogs'] as const;
+export const COLLECTIONS = ['foodEntries', 'trainingEntries', 'customFoods', 'customExercises', 'bodyLog', 'plannedSessions', 'checkIns', 'symptoms', 'bowelMovements', 'habits', 'habitLogs', 'waterLogs', 'savedMeals', 'supplementLogs', 'trials'] as const;
 /** Small per-user documents stored as fields of users/{uid}. */
-export const USER_FIELDS = ['profile', 'recentFoodIds', 'objective', 'activePlan', 'nutritionPlan', 'reviews', 'rankSeen'] as const;
+export const USER_FIELDS = ['profile', 'recentFoodIds', 'objective', 'activePlan', 'nutritionPlan', 'reviews', 'rankSeen', 'supplements', 'exerciseNotes'] as const;
 type CollectionKey = (typeof COLLECTIONS)[number];
 type Item = { id?: string; date?: string };
 
-const idOf = (key: CollectionKey, item: Item) => (key === 'bodyLog' || key === 'checkIns' || key === 'habitLogs' ? item.date! : item.id!);
+const idOf = (key: CollectionKey, item: Item) => (key === 'bodyLog' || key === 'checkIns' || key === 'habitLogs' || key === 'waterLogs' || key === 'supplementLogs' ? item.date! : item.id!);
 
 export type SyncStatus = { state: 'connecting' | 'ready' | 'error'; message?: string };
 
@@ -142,6 +142,8 @@ export function startSync(db: Firestore, uid: string, onStatus: (s: SyncStatus) 
             activePlan: data.activePlan,
             nutritionPlan: data.nutritionPlan,
             reviews: data.reviews ?? [],
+            supplements: data.supplements ?? [],
+            exerciseNotes: data.exerciseNotes ?? {},
           });
           if (!userLoaded) (userLoaded = true), loaded();
         },

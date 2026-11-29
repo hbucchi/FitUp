@@ -4,6 +4,10 @@ import { t } from '../i18n';
 export type Sex = 'male' | 'female';
 export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'athlete';
 export type Goal = 'cut' | 'recomp' | 'build';
+export type DietType = 'omnivore' | 'vegetarian' | 'vegan' | 'pescatarian';
+
+export const ALLERGENS = ['dairy', 'gluten', 'nuts', 'soy', 'eggs', 'shellfish'] as const;
+export type Allergen = (typeof ALLERGENS)[number];
 
 export interface Profile {
   name: string;
@@ -15,6 +19,18 @@ export interface Profile {
   activity: ActivityLevel;
   goal: Goal;
   createdAt: string;
+  /** Dietary preference for food search & AI assistant context. */
+  diet?: DietType;
+  /** Food allergens / exclusions. */
+  allergens?: Allergen[];
+  /** Opt-in menstrual cycle tracking (female athletes). */
+  cycleTracking?: boolean;
+  /** Period start dates (YYYY-MM-DD, sorted ascending). */
+  cycleStarts?: string[];
+  /** Available gym equipment for exercise swaps (empty = all equipment). */
+  equipment?: string[];
+  /** Optional YYYY-MM-DD until which rank inactivity drain is paused (injury/illness/vacation). */
+  rankPauseUntil?: string;
 }
 
 /** Daily check-in. Scales are 1 (low) … 5 (high). */
@@ -100,11 +116,80 @@ export const SUGGESTED_HABITS = [
   'Sunlight',
 ] as const;
 
-/** Weigh-ins over time, so we can chart the path later. */
+/** Daily fluid intake (keyed by date in Firestore). */
+export interface WaterLog {
+  date: string; // YYYY-MM-DD
+  ml: number;
+  electrolytes?: boolean;
+}
+
+/** Reusable multi-ingredient meal or recipe. */
+export interface SavedMealItem {
+  foodId: string;
+  foodName: string;
+  quantity: number;
+  unit: string;
+  grams: number;
+  nutrients: Nutrients;
+}
+
+export interface SavedMeal {
+  id: string;
+  name: string;
+  servings: number;
+  items: SavedMealItem[];
+  createdAt: string;
+}
+
+/** Daily supplement in the user's protocol. */
+export interface Supplement {
+  id: string;
+  name: string;
+  dose: string;
+  timing?: string;
+}
+
+/** Supplements taken on a given day (keyed by date in Firestore). */
+export interface SupplementLog {
+  date: string; // YYYY-MM-DD
+  taken: string[]; // Supplement ids
+}
+
+export const SUGGESTED_SUPPLEMENTS: Omit<Supplement, 'id'>[] = [
+  { name: 'Creatine monohydrate', dose: '5 g', timing: 'Daily' },
+  { name: 'Vitamin D3', dose: '2000 IU', timing: 'With meal' },
+  { name: 'Omega-3 (EPA/DHA)', dose: '2 g', timing: 'With meal' },
+  { name: 'Magnesium glycinate', dose: '300 mg', timing: 'Evening' },
+];
+
+export const TRIAL_KINDS = {
+  squat_5rm: { label: 'Squat 5RM', unit: 'kg', lowerBetter: false },
+  bench_5rm: { label: 'Bench press 5RM', unit: 'kg', lowerBetter: false },
+  deadlift_5rm: { label: 'Deadlift 5RM', unit: 'kg', lowerBetter: false },
+  pullups_max: { label: 'Max pull-ups', unit: 'reps', lowerBetter: false },
+  pushups_max: { label: 'Max push-ups', unit: 'reps', lowerBetter: false },
+  plank_sec: { label: 'Plank hold', unit: 's', lowerBetter: false },
+  run_5k_min: { label: '5 km run', unit: 'min', lowerBetter: true },
+  cooper_12min_km: { label: 'Cooper 12-min run', unit: 'km', lowerBetter: false },
+} as const;
+export type TrialKind = keyof typeof TRIAL_KINDS;
+
+export interface TrialResult {
+  id: string;
+  date: string; // YYYY-MM-DD
+  kind: TrialKind;
+  value: number;
+  note?: string;
+}
+
+/** Weigh-ins and optional tape measurements over time. */
 export interface BodyLog {
   date: string; // YYYY-MM-DD
   weightKg: number;
   bodyFatPct?: number;
+  waistCm?: number;
+  neckCm?: number;
+  hipCm?: number;
 }
 
 export interface Portion {
@@ -178,6 +263,8 @@ export interface Exercise {
 export interface StrengthSet {
   reps: number;
   weightKg: number;
+  /** Repetitions in reserve (0 = failure, 1–5 = reps left in tank). */
+  rir?: number;
 }
 
 export interface TrainingEntry {
@@ -193,6 +280,12 @@ export interface TrainingEntry {
   kcal: number;
   /** energy above resting (what extra activity adds to the food budget) */
   netKcal?: number;
+  /** Session RPE (1–10) for workload / ACWR tracking. */
+  sRpe?: number;
+  /** Aerobic heart-rate zone (1–5). */
+  hrZone?: 1 | 2 | 3 | 4 | 5;
+  /** Optional average heart rate (bpm). */
+  avgHr?: number;
   notes?: string;
   /** set when this was logged as part of a planned session */
   planSessionId?: string;

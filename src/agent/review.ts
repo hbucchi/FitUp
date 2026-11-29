@@ -2,8 +2,8 @@ import type { ActivePlan, BodyLog, CheckIn, Symptom, Exercise, FoodEntry, MacroD
 import { addDays, planWeekStart, programById, rebuildFrom, weekday, weekOptions, type Program, type WeekOption } from '../domain/programs';
 import { applyChanges, endOfWeek, planWeek, startOfWeek, type ScheduleChange } from '../domain/reschedule';
 import { kcalFloor, reviewNutrition } from '../domain/nutritionPlan';
-import { chooseByRules, targetWeek, trainingSignals, type TrainingSignals } from '../domain/weekly';
-import { bodyMetrics } from '../domain/metrics';
+import { chooseByRules, targetWeek, trainingSignals, workloadACWR, type TrainingSignals } from '../domain/weekly';
+import { bodyMetrics, cyclePhase } from '../domain/metrics';
 import { ascent } from '../domain/objective';
 import { runAgentTask, type AgentConfig, type AgentEvent } from './runAgent';
 import { ToolError, type ToolDef } from './tools';
@@ -75,8 +75,9 @@ export function baseline(input: ReviewInput) {
   const ruleChoice = options.length && signals ? chooseByRules(options, signals) : undefined;
 
   const isTrainingDay = (d: string) => input.sessions.some((s) => s.date === d && s.status !== 'skipped');
+  const recentExKcal = input.training.filter((tr) => tr.date >= addDays(input.today, -10) && tr.date < input.today).reduce((s, tr) => s + tr.kcal, 0) / 10;
   const nutrition = input.nutrition
-    ? reviewNutrition({ plan: input.nutrition, profile: input.profile, foodEntries: input.food, bodyLog: input.bodyLog, today: input.today, isTrainingDay })
+    ? reviewNutrition({ plan: input.nutrition, profile: input.profile, foodEntries: input.food, bodyLog: input.bodyLog, today: input.today, isTrainingDay, avgExerciseKcal: recentExKcal })
     : undefined;
   return { program, targetWeek: tw, schedule, options, signals, ruleChoice, nutrition, isTrainingDay };
 }
@@ -109,7 +110,9 @@ export function rulesReview(input: ReviewInput): ReviewResult {
 
 function summarizeExecuted(entries: TrainingEntry[]) {
   return entries
-    .map((t) => (t.sets?.length ? `${t.exerciseName}: ${t.sets.map((s) => `${s.reps}${s.weightKg ? `×${s.weightKg}kg` : ''}`).join(', ')}` : `${t.exerciseName}: ${t.durationMin} min`))
+    .map((tr) => (tr.sets?.length
+      ? `${tr.exerciseName}: ${tr.sets.map((s) => `${s.reps}${s.weightKg ? `×${s.weightKg}kg` : ''}${s.rir != null ? `@RIR${s.rir}` : ''}`).join(', ')}`
+      : `${tr.exerciseName}: ${tr.durationMin} min${tr.sRpe ? ` (RPE ${tr.sRpe})` : ''}`))
     .join('; ');
 }
 
@@ -122,6 +125,8 @@ export function coachContext(input: ReviewInput, base: ReturnType<typeof baselin
   const a = input.objective ? ascent(input.objective, input.profile) : undefined;
   const sorted = [...input.sessions].sort((x, y) => x.date.localeCompare(y.date) || x.order - y.order);
   const tw = base.targetWeek;
+  const acwr = workloadACWR(input.training, today);
+  const cycle = input.profile.cycleTracking ? cyclePhase(input.profile.cycleStarts, today) : undefined;
   return {
     today: `${fmtDay(today)} (${today})`,
     athlete: {
@@ -132,6 +137,7 @@ export function coachContext(input: ReviewInput, base: ReturnType<typeof baselin
       leanMassKg: Math.round(m.leanMassKg * 10) / 10,
       experience: input.objective?.experience,
       phase: input.nutrition?.phase ?? input.profile.goal,
+      ...(cycle && { cyclePhase: cycle.phase, cycleDay: cycle.day }),
     },
     objective: input.objective && a && { progressPct: Math.round(a.progress * 100), targetBodyFatPct: input.objective.target.bodyFatPct },
     program: { name: input.plan.name, weeks: input.plan.weeks, trainingDays: input.plan.trainingDays.map((d) => DAY[d]) },
@@ -141,15 +147,16 @@ export function coachContext(input: ReviewInput, base: ReturnType<typeof baselin
         date: fmtDay(s.date),
         title: s.title,
         status: s.status === 'planned' ? 'missed' : s.status,
-        executed: summarizeExecuted(input.training.filter((t) => t.planSessionId === s.id)) || undefined,
+        executed: summarizeExecuted(input.training.filter((tr) => tr.planSessionId === s.id)) || undefined,
       })),
-    otherTraining: input.training.filter((t) => !t.planSessionId && t.date >= from15 && t.date < today).map((t) => `${fmtDay(t.date)} ${t.exerciseName} ${t.durationMin} min`),
+    otherTraining: input.training.filter((tr) => !tr.planSessionId && tr.date >= from15 && tr.date < today).map((tr) => `${fmtDay(tr.date)} ${tr.exerciseName} ${tr.durationMin} min`),
     signals: base.signals && {
       adherenceLast14Days: base.signals.adherence != null ? `${base.signals.done}/${base.signals.due}` : 'not enough history',
       liftsImproved: base.signals.improved,
       liftsDeclined: base.signals.declined,
-      liftTrends: base.signals.trends.map((t) => `${t.name} ${t.changePct > 0 ? '+' : ''}${t.changePct.toFixed(1)}%`),
+      liftTrends: base.signals.trends.map((tr) => `${tr.name} ${tr.changePct > 0 ? '+' : ''}${tr.changePct.toFixed(1)}%`),
       weeksSinceLighterWeek: base.signals.weeksSinceLighter,
+      ...(acwr.ratio != null && { acwr: acwr.ratio, acwrStatus: acwr.status }),
     },
     checkInsLast14Days: (input.checkIns ?? [])
       .filter((c) => c.date >= addDays(today, -14) && c.date <= today)

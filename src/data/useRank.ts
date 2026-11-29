@@ -19,13 +19,15 @@ export function useRank(): RankInfo {
   const bodyLog = useStore((s) => s.bodyLog);
   const weight = useStore((s) => s.profile?.weightKg ?? 75);
   const sex = useStore((s) => s.profile?.sex);
+  const pauseUntil = useStore((s) => s.profile?.rankPauseUntil);
   const exercises = useExercises();
   return useMemo(() => {
     const today = todayISO();
-    const summary = trainingPoints(entries, exercises, bodyLog, weight, today);
+    const paused = !!pauseUntil && pauseUntil >= today;
+    const summary = trainingPoints(entries, exercises, bodyLog, weight, today, paused);
     const from = addDays(today, -6);
     let week = 0;
     for (const [d, p] of summary.byDate) if (d >= from && d <= today) week += p;
     return { ...standing(summary.total, sex), summary, week, sex };
-  }, [entries, exercises, bodyLog, weight, sex]);
+  }, [entries, exercises, bodyLog, weight, sex, pauseUntil]);
 }

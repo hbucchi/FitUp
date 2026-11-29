@@ -112,6 +112,11 @@ export function weightSlope(logs: BodyLog[]): number | undefined {
   return den ? num / den : undefined;
 }
 
+/** Energy Availability (kcal per kg of lean mass, after exercise expenditure). < 30 risks RED-S. */
+export function energyAvailability(kcal: number, exerciseKcal: number, leanMassKg: number): number {
+  return leanMassKg > 0 ? Math.round(((kcal - exerciseKcal) / leanMassKg) * 10) / 10 : 45;
+}
+
 export function reviewNutrition(args: {
   plan: NutritionPlan;
   profile: Profile;
@@ -119,6 +124,7 @@ export function reviewNutrition(args: {
   bodyLog: BodyLog[];
   today: string;
   isTrainingDay: (date: string) => boolean;
+  avgExerciseKcal?: number;
   now?: string;
 }): NutritionReview {
   const { plan, profile: p, today } = args;
@@ -148,6 +154,13 @@ export function reviewNutrition(args: {
   }
   const unchanged = (msg: string[]): NutritionReview => ({ changed: false, plan, reasons: msg, metrics });
 
+  // Low Energy Availability (LEA / RED-S) guardrail: < 30 kcal/kg FFM/day
+  const lbm = bodyMetrics(p).leanMassKg;
+  const ea = metrics.avgKcal != null ? energyAvailability(metrics.avgKcal, args.avgExerciseKcal ?? 0, lbm) : undefined;
+  if (ea != null && ea < 30) {
+    reasons.push(t('Low energy availability ({ea} kcal/kg lean mass) — keep intake above 30 to protect recovery and hormones.', { ea: ea.toFixed(0) }));
+  }
+
   if (metrics.avgProtein != null && metrics.avgProtein < plan.training.protein * 0.9) {
     reasons.push(t('Protein low: {a} of {b} g.', { a: Math.round(metrics.avgProtein), b: plan.training.protein }));
   }
@@ -172,10 +185,11 @@ export function reviewNutrition(args: {
   let delta = ((-deviation / 100) * meanW * KCAL_PER_KG) / 7;
   delta = Math.max(-200, Math.min(200, delta * 0.5)); // damped: water weight makes trends noisy
   if (tooFast) delta = Math.max(delta, 150);
+  if (ea != null && ea < 30 && delta < 0) delta = 0; // never cut further when already in LEA
   delta = Math.round(delta / 10) * 10;
   if (Math.abs(delta) < 50) return unchanged([...reasons, t('Nutrition on track ({rate}).', { rate: fmtRate(ratePct) })]);
 
-  const floor = kcalFloor(p);
+  const floor = Math.max(kcalFloor(p), Math.round(30 * lbm + (args.avgExerciseKcal ?? 0)));
   const adjust = (d: MacroDay): MacroDay => {
     const kcal = Math.max(floor, d.kcal + delta);
     const carbs = Math.max(0, Math.round((kcal - d.protein * 4 - d.fat * 9) / 4));

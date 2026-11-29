@@ -22,7 +22,8 @@ export type LoggedItem =
   | { kind: 'checkin'; entry: CheckIn & { id: string }; previous?: CheckIn }
   | { kind: 'symptom'; entry: Symptom }
   | { kind: 'bowel'; entry: BowelMovement }
-  | { kind: 'habit'; entry: { id: string; habitId: string; name: string; date: string; created?: boolean } };
+  | { kind: 'habit'; entry: { id: string; habitId: string; name: string; date: string; created?: boolean } }
+  | { kind: 'water'; entry: { id: string; date: string; ml: number; electrolytes?: boolean } };
 
 export interface AgentContext {
   date: string;
@@ -193,6 +194,18 @@ export const TOOLS: ToolDef[] = [
         name: { type: 'string', description: 'Short habit name, e.g. "Skincare", "Massage"' },
       },
       required: ['name'],
+    },
+  },
+  {
+    name: 'log_water',
+    description: 'Add fluid / water intake in millilitres (e.g. 250 for a glass, 500 for a bottle). Set electrolytes=true if they had electrolytes/salts.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ml: { type: 'number', exclusiveMinimum: 0, maximum: 5000 },
+        electrolytes: { type: 'boolean' },
+      },
+      required: ['ml'],
     },
   },
 ];
@@ -426,6 +439,15 @@ export function executeTool(name: string, input: Input, ctx: AgentContext): unkn
       ctx.logged.push({ kind: 'habit', entry: { id: `habit-${habit.id}-${ctx.date}`, habitId: habit.id, name: habit.name, date: ctx.date, created } });
       return { logged: true, habit: habit.name, created };
     }
+    case 'log_water': {
+      const ml = Math.round(Number(input.ml));
+      if (!(ml > 0 && ml <= 5000)) throw new ToolError('ml must be between 1 and 5000.');
+      const elec = input.electrolytes === true ? true : undefined;
+      store.addWater(ctx.date, ml, elec);
+      const id = `water-${uid()}`;
+      ctx.logged.push({ kind: 'water', entry: { id, date: ctx.date, ml, electrolytes: elec } });
+      return { logged: true, ml, electrolytes: !!elec };
+    }
     default:
       throw new ToolError(`Unknown tool ${name}`);
   }
@@ -433,13 +455,17 @@ export function executeTool(name: string, input: Input, ctx: AgentContext): unkn
 
 export function systemPrompt(ctx: AgentContext, now = new Date()): string {
   const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const prof = useStore.getState().profile;
+  const dietNote = prof && ((prof.diet && prof.diet !== 'omnivore') || prof.allergens?.length)
+    ? `\n- Dietary preferences: ${prof.diet ?? 'omnivore'}${prof.allergens?.length ? `; avoid allergens: ${prof.allergens.join(', ')}` : ''}. Prefer matching variants when choosing foods.`
+    : '';
   return `You are the logging assistant inside Micenae, a training and nutrition diary.
 The user describes (in text or a transcribed voice note) what they ate, how they trained and/or how they feel. Record it in their diary for ${ctx.date}. The current local time is ${time}.
 
 How to work:
 - Split the description into individual foods and exercises. Log each one exactly once. Mixed items become separate foods ("coffee with milk" → coffee + milk; "arroz e feijão" → arroz + feijão), but keep named dishes whole (moqueca, lasagna, burrito).
 - NEVER log a food from memory. For every food, call search_foods (one food per call; several calls in parallel are fine) with 2–4 phrasings: the user's words, then generic database names in English (USDA style: "chicken breast grilled", "rice white cooked") and/or Portuguese (TACO style: "frango peito grelhado", "arroz tipo 1 cozido").
-- Choose from the returned records only. The record must be the same food AND preparation: chicken breast ≠ chicken liver, cooked ≠ raw ≠ dry/powder, whole milk ≠ milk chocolate. If unstated, assume the form normally eaten: cooked meat, fish, rice, beans and pasta; raw fruit; brewed coffee. Check that the per-100 g values make sense for the food.
+- Choose from the returned records only. The record must be the same food AND preparation: chicken breast ≠ chicken liver, cooked ≠ raw ≠ dry/powder, whole milk ≠ milk chocolate. If unstated, assume the form normally eaten: cooked meat, fish, rice, beans and pasta; raw fruit; brewed coffee. Check that the per-100 g values make sense for the food.${dietNote}
 - To compare variants, call regex_foods with a pattern on the database names (e.g. "^Feijão, .*cozido", "^Chicken, .*breast.*(grilled|roasted)", exclude "raw|dry") and choose the best record from the full list — useful when search_foods' top results are close, or to see every preparation of a food.
 - If no record fits, search again with different, simpler words or a looser pattern (at most 3 searches for one food).${ctx.allowEstimates ? `
 - Only when 3 searches found nothing suitable (a restaurant dish or branded product), call create_food with a careful per-serving estimate and say in the summary that it is an estimate.` : `
@@ -452,6 +478,7 @@ How to work:
 - If they mention a symptom (headache, cramp, pain, nausea…), call log_symptom once per symptom. Record it; don't diagnose.
 - If they mention a bowel movement (pooped, went to the toilet, fiz cocô, evacuei…), call log_bowel_movement with the Bristol type.
 - If they mention completing a daily habit or self-care routine (skincare, massage, stretching, creatine, reading…), call log_habit once per habit.
+- If they mention drinking water or electrolytes (a glass of water = 250 ml, a bottle = 500 ml), call log_water.
 - If a tool returns an error, correct the call and retry.
 - Never ask questions. Make reasonable assumptions instead.
 

@@ -20,6 +20,7 @@ const TOOL_LABEL: Record<string, (i: any) => string> = {
   log_checkin: () => t('Logging check-in'),
   log_bowel_movement: () => t('Logging bowel movement'),
   log_habit: (i) => t('Logging habit “{name}”', { name: String(i.name ?? '') }),
+  log_water: (i) => t('Logging {ml} ml water', { ml: Number(i.ml) || 0 }),
   log_symptom: (i) => t('Logging {what}', { what: t(SYMPTOM_KINDS[i.kind as keyof typeof SYMPTOM_KINDS] ?? 'symptom').toLowerCase() }),
 };
 
@@ -72,6 +73,7 @@ export function AgentRun({ text, date, onDone }: { text: string; date: string; o
     else if (it.kind === 'training') removeTraining(it.entry.id);
     else if (it.kind === 'symptom') st.removeSymptom(it.entry.id);
     else if (it.kind === 'bowel') st.removeBowel(it.entry.id);
+    else if (it.kind === 'water') st.addWater(it.entry.date, -it.entry.ml);
     else if (it.kind === 'habit') {
       st.setHabitDone(it.entry.date, it.entry.habitId, false);
       if (it.entry.created) st.removeHabit(it.entry.habitId);
@@ -127,6 +129,11 @@ export function AgentRun({ text, date, onDone }: { text: string; date: string; o
                       <>
                         <div className="title">{it.entry.name}</div>
                         <div className="sub">{t('Habit')} · {t('Done')}</div>
+                      </>
+                    ) : it.kind === 'water' ? (
+                      <>
+                        <div className="title">{t('Hydration')}</div>
+                        <div className="sub">+{it.entry.ml} ml{it.entry.electrolytes ? ` · ${t('Electrolytes')}` : ''}</div>
                       </>
                     ) : it.kind === 'symptom' ? (
                       <>

@@ -138,3 +138,77 @@ export function chooseByRules(options: WeekOption[], s: TrainingSignals): { opti
     reason: s.adherence == null ? t('Following the plan.') : t('{pct}% of sessions done — keep progressing.', { pct: pct ?? 0 }),
   };
 }
+
+/**
+ * Smart double-progression suggestion (T-03):
+ * When every working set hit the top of the rep range (and RIR wasn't below target), add load.
+ */
+export function doubleProgressionHint(
+  prevSets: { reps: number; weightKg: number; rir?: number }[] | undefined,
+  repsMin: number,
+  repsMax: number,
+  targetRir: number,
+  isIsolation = false,
+): { action: 'add-weight' | 'add-reps'; weightKg?: number; text: string } | undefined {
+  if (!prevSets?.length) return undefined;
+  const maxW = Math.max(...prevSets.map((s) => s.weightKg));
+  const allTop = prevSets.every((s) => s.reps >= repsMax && (s.rir == null || s.rir >= Math.max(0, targetRir - 1)));
+  if (allTop && maxW > 0) {
+    const inc = isIsolation || maxW < 25 ? 1.25 : 2.5;
+    const nextW = Math.round((maxW + inc) * 4) / 4;
+    return { action: 'add-weight', weightKg: nextW, text: t('Hit top reps last time — try {w} kg', { w: nextW }) };
+  }
+  const avgReps = Math.round(prevSets.reduce((a, b) => a + b.reps, 0) / prevSets.length);
+  const nextRep = Math.min(repsMax, Math.max(repsMin, avgReps + 1));
+  return { action: 'add-reps', weightKg: maxW || undefined, text: t('Aim for {r} reps at {w} kg', { r: nextRep, w: maxW }) };
+}
+
+/**
+ * Acute:Chronic Workload Ratio (ACWR, T-07) using session-RPE × duration (default RPE 6 if unset).
+ * Acute = last 7 days load; Chronic = 28-day weekly average. > 1.5 signals a spike in injury risk.
+ */
+export function workloadACWR(entries: TrainingEntry[], today: string): { acute: number; chronic: number; ratio?: number; status: 'low' | 'sweet' | 'high' | 'none' } {
+  const from7 = addDays(today, -6);
+  const from28 = addDays(today, -27);
+  let acute = 0;
+  let total28 = 0;
+  for (const e of entries) {
+    if (e.date < from28 || e.date > today) continue;
+    const load = e.durationMin * (e.sRpe ?? (e.kind === 'strength' ? 7 : 6));
+    total28 += load;
+    if (e.date >= from7) acute += load;
+  }
+  const chronic = total28 / 4;
+  if (chronic < 60) return { acute: Math.round(acute), chronic: Math.round(chronic), status: 'none' };
+  const ratio = Math.round((acute / chronic) * 100) / 100;
+  const status = ratio > 1.5 ? 'high' : ratio < 0.8 ? 'low' : 'sweet';
+  return { acute: Math.round(acute), chronic: Math.round(chronic), ratio, status };
+}
+
+/** Map a logged pain body part (en/pt) to exercise muscle groups that load it (T-08). */
+export function affectedMuscleGroups(bodyPart: string | undefined): string[] {
+  if (!bodyPart) return [];
+  const s = bodyPart.toLowerCase();
+  const out = new Set<string>();
+  if (/shoulder|ombro|rotator|manguito|delt/.test(s)) { out.add('Shoulders'); out.add('Chest'); out.add('Back'); }
+  if (/knee|joelho|quad|patella/.test(s)) { out.add('Quads'); out.add('Legs'); }
+  if (/hamstring|posterior|coxa|calf|panturrilha|ankle|tornozelo/.test(s)) { out.add('Hamstrings'); out.add('Calves'); out.add('Legs'); }
+  if (/back|lombar|spine|coluna|glute|hip|quadril/.test(s)) { out.add('Back'); out.add('Hamstrings'); out.add('Glutes'); out.add('Quads'); }
+  if (/elbow|cotovelo|wrist|punho|forearm|bicep|tricep/.test(s)) { out.add('Biceps'); out.add('Triceps'); out.add('Chest'); out.add('Back'); }
+  if (/chest|peito|pec/.test(s)) { out.add('Chest'); }
+  return [...out];
+}
+
+/** Weekly hard sets per primary muscle group over the last 7 days (T-05). */
+export function weeklyMuscleSets(entries: TrainingEntry[], exercises: { id: string; group: string; kind: string }[], today: string): { group: string; sets: number }[] {
+  const from = addDays(today, -6);
+  const byId = new Map(exercises.map((e) => [e.id, e]));
+  const counts = new Map<string, number>();
+  for (const e of entries) {
+    if (e.date < from || e.date > today || e.kind !== 'strength' || !e.sets?.length) continue;
+    const ex = byId.get(e.exerciseId);
+    const group = ex?.group ?? 'Other';
+    counts.set(group, (counts.get(group) ?? 0) + e.sets.length);
+  }
+  return [...counts.entries()].map(([group, sets]) => ({ group, sets })).sort((a, b) => b.sets - a.sets);
+}

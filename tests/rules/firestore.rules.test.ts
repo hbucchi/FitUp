@@ -23,6 +23,10 @@ test('a user can read and write their own diary', async () => {
   await assertSucceeds(setDoc(doc(alice, 'users/alice/bowelMovements/b1'), { bristol: 4, date: '2026-11-24' }));
   await assertSucceeds(setDoc(doc(alice, 'users/alice/habits/h1'), { id: 'h1', name: 'Skincare', createdAt: '2026-11-29' }));
   await assertSucceeds(setDoc(doc(alice, 'users/alice/habitLogs/2026-11-29'), { date: '2026-11-29', done: ['h1'] }));
+  await assertSucceeds(setDoc(doc(alice, 'users/alice/waterLogs/2026-11-29'), { date: '2026-11-29', ml: 1500 }));
+  await assertSucceeds(setDoc(doc(alice, 'users/alice/savedMeals/m1'), { id: 'm1', name: 'Oats bowl', servings: 1, items: [] }));
+  await assertSucceeds(setDoc(doc(alice, 'users/alice/supplementLogs/2026-11-29'), { date: '2026-11-29', taken: ['s1'] }));
+  await assertSucceeds(setDoc(doc(alice, 'users/alice/trials/t1'), { id: 't1', date: '2026-11-29', kind: 'squat_5rm', value: 100 }));
   await assertSucceeds(getDoc(doc(alice, 'users/alice/foodEntries/e1')));
   await assertSucceeds(deleteDoc(doc(alice, 'users/alice/foodEntries/e1')));
 });

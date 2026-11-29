@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { ActivePlan, BodyLog, BowelMovement, CheckIn, Habit, HabitLog, Symptom, Exercise, Food, FoodEntry, NutritionPlan, Objective, PlanReview, PlannedSession, Profile, TrainingEntry } from '../domain/types';
+import type { ActivePlan, BodyLog, BowelMovement, CheckIn, Habit, HabitLog, SavedMeal, Supplement, SupplementLog, Symptom, Exercise, Food, FoodEntry, NutritionPlan, Objective, PlanReview, PlannedSession, Profile, TrainingEntry, TrialResult, WaterLog } from '../domain/types';
 
 /**
  * Local-first app state. Persisted to localStorage for the MVP; the same shape
@@ -26,6 +26,13 @@ export interface AppState {
   bowelMovements: BowelMovement[];
   habits: Habit[];
   habitLogs: HabitLog[];
+  waterLogs: WaterLog[];
+  savedMeals: SavedMeal[];
+  supplements: Supplement[];
+  supplementLogs: SupplementLog[];
+  trials: TrialResult[];
+  /** Per-exercise persistent setup notes (seat height, pin, grip width). */
+  exerciseNotes: Record<string, string>;
   /** highest training rank already celebrated (index into RANKS); undefined until first computed */
   rankSeen?: number;
 
@@ -60,6 +67,16 @@ export interface AppState {
   removeHabit: (id: string) => void;
   toggleHabit: (date: string, habitId: string) => void;
   setHabitDone: (date: string, habitId: string, done: boolean) => void;
+  addWater: (date: string, deltaMl: number, electrolytes?: boolean) => void;
+  setWater: (w: WaterLog) => void;
+  saveSavedMeal: (m: SavedMeal) => void;
+  removeSavedMeal: (id: string) => void;
+  saveSupplement: (s: Supplement) => void;
+  removeSupplement: (id: string) => void;
+  toggleSupplement: (date: string, supplementId: string) => void;
+  saveTrial: (tr: TrialResult) => void;
+  removeTrial: (id: string) => void;
+  setExerciseNote: (exerciseId: string, note: string) => void;
   resetAll: () => void;
 }
 
@@ -86,6 +103,12 @@ const empty = {
   bowelMovements: [],
   habits: [],
   habitLogs: [],
+  waterLogs: [],
+  savedMeals: [],
+  supplements: [],
+  supplementLogs: [],
+  trials: [],
+  exerciseNotes: {} as Record<string, string>,
 };
 
 export const useStore = create<AppState>()(
@@ -173,6 +196,49 @@ export const useStore = create<AppState>()(
         const done = isDone ? [...(cur?.done ?? []), habitId] : (cur?.done ?? []).filter((x) => x !== habitId);
         const rest = logs.filter((l) => l.date !== date);
         return { habitLogs: done.length ? [...rest, { date, done }].sort((a, b) => a.date.localeCompare(b.date)) : rest };
+      }),
+      addWater: (date, deltaMl, electrolytes) => set((s) => {
+        const logs = s.waterLogs ?? [];
+        const cur = logs.find((l) => l.date === date);
+        const ml = Math.max(0, (cur?.ml ?? 0) + deltaMl);
+        const elec = electrolytes ?? cur?.electrolytes;
+        const rest = logs.filter((l) => l.date !== date);
+        if (ml === 0 && !elec) return { waterLogs: rest };
+        return { waterLogs: [...rest, { date, ml, ...(elec ? { electrolytes: true } : {}) }].sort((a, b) => a.date.localeCompare(b.date)) };
+      }),
+      setWater: (w) => set((s) => {
+        const rest = (s.waterLogs ?? []).filter((l) => l.date !== w.date);
+        if (w.ml <= 0 && !w.electrolytes) return { waterLogs: rest };
+        return { waterLogs: [...rest, w].sort((a, b) => a.date.localeCompare(b.date)) };
+      }),
+      saveSavedMeal: (m) => set((s) => ({ savedMeals: [m, ...(s.savedMeals ?? []).filter((x) => x.id !== m.id)] })),
+      removeSavedMeal: (id) => set((s) => ({ savedMeals: (s.savedMeals ?? []).filter((x) => x.id !== id) })),
+      saveSupplement: (sup) => set((s) => {
+        const list = s.supplements ?? [];
+        const exists = list.some((x) => x.id === sup.id);
+        return { supplements: exists ? list.map((x) => (x.id === sup.id ? sup : x)) : [...list, sup] };
+      }),
+      removeSupplement: (id) => set((s) => ({
+        supplements: (s.supplements ?? []).filter((x) => x.id !== id),
+        supplementLogs: (s.supplementLogs ?? [])
+          .map((l) => (l.taken.includes(id) ? { ...l, taken: l.taken.filter((x) => x !== id) } : l))
+          .filter((l) => l.taken.length > 0),
+      })),
+      toggleSupplement: (date, supId) => set((s) => {
+        const logs = s.supplementLogs ?? [];
+        const cur = logs.find((l) => l.date === date);
+        const has = cur?.taken.includes(supId) ?? false;
+        const taken = has ? cur!.taken.filter((x) => x !== supId) : [...(cur?.taken ?? []), supId];
+        const rest = logs.filter((l) => l.date !== date);
+        return { supplementLogs: taken.length ? [...rest, { date, taken }].sort((a, b) => a.date.localeCompare(b.date)) : rest };
+      }),
+      saveTrial: (tr) => set((s) => ({ trials: [...(s.trials ?? []).filter((x) => x.id !== tr.id), tr].sort((a, b) => a.date.localeCompare(b.date)) })),
+      removeTrial: (id) => set((s) => ({ trials: (s.trials ?? []).filter((x) => x.id !== id) })),
+      setExerciseNote: (exerciseId, note) => set((s) => {
+        const next = { ...(s.exerciseNotes ?? {}) };
+        if (note.trim()) next[exerciseId] = note.trim();
+        else delete next[exerciseId];
+        return { exerciseNotes: next };
       }),
       resetAll: () => set({ ...empty }),
     }),

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { bodyMetrics, dailyTargets, GOAL_LABEL } from '../../domain/metrics';
+import { bodyMetrics, dailyTargets, GOAL_LABEL, navyBodyFatPct, rollingWeightAverage } from '../../domain/metrics';
 import { ascent } from '../../domain/objective';
+import { addDays } from '../../domain/programs';
 import { useRank } from '../../data/useRank';
 import { RankImage } from '../components/RankImage';
 import { fmt } from '../../domain/nutrients';
@@ -15,7 +16,34 @@ import { signInWithGoogle, signOut, useAuthUser } from '../../firebase/auth';
 import { useSession } from '../../firebase/session';
 import { PREVIEW } from '../../firebase/app';
 import { signOutAndClear } from '../../firebase/sync';
+import { getTheme, setTheme, THEMES, type ThemeId } from '../theme';
 import { LOCALE, setLocale, t } from '../../i18n';
+
+function WeightTrendChart({ logs }: { logs: { date: string; weightKg: number }[] }) {
+  const pts = rollingWeightAverage(logs).slice(-30);
+  if (pts.length < 2) return null;
+  const W = 300, H = 88, pad = 10;
+  const vals = pts.flatMap((p) => [p.weightKg, p.avgKg]);
+  const lo = Math.min(...vals) - 0.5;
+  const hi = Math.max(...vals) + 0.5;
+  const x = (i: number) => pad + (i / (pts.length - 1)) * (W - pad * 2);
+  const y = (v: number) => H - pad - ((v - lo) / Math.max(0.5, hi - lo)) * (H - pad * 2);
+  const line = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.avgKg).toFixed(1)}`).join(' ');
+  return (
+    <div style={{ marginTop: 12 }}>
+      <div className="row between tiny muted" style={{ marginBottom: 4 }}>
+        <span>{t('Weight trend (7-day avg)')}</span>
+        <span className="num">{fmt(pts[pts.length - 1].avgKg, 1)} kg</span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={t('Weight trend (7-day avg)')}>
+        {pts.map((p, i) => (
+          <circle key={p.date} cx={x(i)} cy={y(p.weightKg)} r="2.2" fill="var(--muted)" opacity="0.55" />
+        ))}
+        <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </div>
+  );
+}
 
 export function ProfileScreen() {
   const rank = useRank();
@@ -26,16 +54,33 @@ export function ProfileScreen() {
   const [editing, setEditing] = useState(false);
   const [weighIn, setWeighIn] = useState(false);
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [theme, setThemeState] = useState<ThemeId>(getTheme);
   const assistant = useAssistant();
   const assistantOn = agentReady(assistant);
   const user = useAuthUser();
   const setLocalMode = useSession((x) => x.setLocalMode);
   const [w, setW] = useState<number | ''>(p.weightKg);
   const [bf, setBf] = useState<number | ''>(p.bodyFatPct);
+  const [waist, setWaist] = useState<number | ''>('');
+  const [neck, setNeck] = useState<number | ''>('');
+  const [hip, setHip] = useState<number | ''>('');
+
+  const today = todayISO();
+  const rankPaused = !!p.rankPauseUntil && p.rankPauseUntil >= today;
+  const navyEst = waist !== '' && neck !== '' ? navyBodyFatPct(p.sex, p.heightCm, Number(waist), Number(neck), hip === '' ? undefined : Number(hip)) : undefined;
+
+  const chooseTheme = (id: ThemeId) => {
+    setTheme(id);
+    setThemeState(id);
+  };
+
+  const toggleRankPause = () => {
+    s.setProfile({ ...p, rankPauseUntil: rankPaused ? undefined : addDays(today, 14) });
+  };
 
   const exportData = () => {
-    const { profile, bodyLog, customFoods, customExercises, foodEntries, trainingEntries, objective, activePlan, plannedSessions, nutritionPlan, reviews, checkIns, symptoms, bowelMovements, habits, habitLogs } = s;
-    const blob = new Blob([JSON.stringify({ profile, bodyLog, customFoods, customExercises, foodEntries, trainingEntries, objective, activePlan, plannedSessions, nutritionPlan, reviews, checkIns, symptoms, bowelMovements, habits, habitLogs }, null, 2)], { type: 'application/json' });
+    const { profile, bodyLog, customFoods, customExercises, foodEntries, trainingEntries, objective, activePlan, plannedSessions, nutritionPlan, reviews, checkIns, symptoms, bowelMovements, habits, habitLogs, waterLogs, savedMeals, supplements, supplementLogs, trials, exerciseNotes } = s;
+    const blob = new Blob([JSON.stringify({ profile, bodyLog, customFoods, customExercises, foodEntries, trainingEntries, objective, activePlan, plannedSessions, nutritionPlan, reviews, checkIns, symptoms, bowelMovements, habits, habitLogs, waterLogs, savedMeals, supplements, supplementLogs, trials, exerciseNotes }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = `micenae-${todayISO()}.json`;
@@ -56,16 +101,26 @@ export function ProfileScreen() {
       {(() => {
         const a = s.objective ? ascent(s.objective, p) : undefined;
         return (
-          <a href="#plan" className="card row" style={{ textDecoration: 'none', color: 'inherit', gap: 14 }}>
-            <RankImage index={rank.index} sex={rank.sex} size={52} />
-            <div style={{ flex: 1 }}>
-              <div className="eyebrow">{t('Your rank')} · {rank.tierName}</div>
-              <div className="h-section">{rank.name}</div>
-              <div className="tiny muted">
-                {t('{n} points', { n: Math.floor(rank.points).toLocaleString() })} · {a ? t('{pct}% of the way to your objective', { pct: Math.round(a.progress * 100) }) : t('Set your objective in the Plan tab')}
+          <div className="card" style={{ padding: 0, overflow: 'hidden' }}>
+            <a href="#plan" className="row" style={{ textDecoration: 'none', color: 'inherit', gap: 14, padding: 16 }}>
+              <RankImage index={rank.index} sex={rank.sex} size={52} />
+              <div style={{ flex: 1 }}>
+                <div className="eyebrow">{t('Your rank')} · {rank.tierName}</div>
+                <div className="h-section">{rank.name}</div>
+                <div className="tiny muted">
+                  {t('{n} points', { n: Math.floor(rank.points).toLocaleString() })} · {a ? t('{pct}% of the way to your objective', { pct: Math.round(a.progress * 100) }) : t('Set your objective in the Plan tab')}
+                </div>
               </div>
+            </a>
+            <div className="row between" style={{ padding: '10px 16px', borderTop: '1px solid var(--line)', gap: 8 }}>
+              <span className="tiny muted">
+                {rankPaused ? t('Rank drain paused until {d}', { d: prettyDate(p.rankPauseUntil!) }) : t('Injury, illness or vacation?')}
+              </span>
+              <button type="button" className="btn ghost tiny" style={{ minHeight: 0, padding: '4px 8px' }} onClick={toggleRankPause}>
+                {rankPaused ? t('Resume rank') : t('Pause 14 d')}
+              </button>
             </div>
-          </a>
+          </div>
         );
       })()}
 
@@ -82,8 +137,9 @@ export function ProfileScreen() {
           <div className="stat"><div className="k">FFMI (norm.)</div><div className="v">{fmt(m.ffmiNormalized, 1)}</div></div>
           <div className="stat"><div className="k">{t('BMI')}</div><div className="v">{fmt(m.bmi, 1)}</div></div>
         </div>
+        <WeightTrendChart logs={s.bodyLog} />
         {s.bodyLog.length > 1 && (
-          <div className="small muted" style={{ marginTop: 10 }}>
+          <div className="small muted" style={{ marginTop: 8 }}>
             {t('{n} weigh-ins · first {w} kg on {d}', { n: s.bodyLog.length, w: fmt(s.bodyLog[0].weightKg, 1), d: prettyDate(s.bodyLog[0].date) })}
           </div>
         )}
@@ -99,6 +155,38 @@ export function ProfileScreen() {
           <div className="stat"><div className="k">{t('Fat')}</div><div className="v" style={{ color: 'var(--fat)' }}>{targets.fat} g</div></div>
         </div>
       </section>}
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="h-section">{t('Appearance')}</h2>
+        </div>
+        <div className="chips">
+          {THEMES.map((th) => (
+            <button
+              key={th.id}
+              type="button"
+              className="chip row"
+              aria-pressed={theme === th.id}
+              style={{ gap: 8, padding: '7px 12px' }}
+              onClick={() => chooseTheme(th.id)}
+            >
+              <span
+                aria-hidden
+                style={{
+                  width: 16,
+                  height: 16,
+                  borderRadius: '50%',
+                  background: th.swatch,
+                  border: `2px solid ${th.accent}`,
+                  display: 'inline-block',
+                  flexShrink: 0,
+                }}
+              />
+              {t(th.label)}
+            </button>
+          ))}
+        </div>
+      </section>
 
       <section className="card">
         <div className="card-head">
@@ -169,8 +257,27 @@ export function ProfileScreen() {
               <NumberField label={t('Weight')} suffix="kg" value={w} onChange={setW} />
               <NumberField label={t('Body fat (optional)')} suffix="%" value={bf} onChange={setBf} />
             </div>
+            <div className="eyebrow" style={{ marginTop: 4 }}>{t('US Navy body-fat estimator (optional)')}</div>
+            <div className="grid2">
+              <NumberField label={t('Waist')} suffix="cm" value={waist} onChange={setWaist} placeholder="82" />
+              <NumberField label={t('Neck')} suffix="cm" value={neck} onChange={setNeck} placeholder="38" />
+              {p.sex === 'female' && <NumberField label={t('Hip')} suffix="cm" value={hip} onChange={setHip} placeholder="96" />}
+            </div>
+            {navyEst != null && (
+              <div className="notice row between" style={{ gap: 8 }}>
+                <span>{t('Estimated body fat: {bf}%', { bf: navyEst })}</span>
+                <button type="button" className="btn ghost tiny" style={{ minHeight: 0, padding: '2px 8px' }} onClick={() => setBf(navyEst)}>{t('Use')}</button>
+              </div>
+            )}
             <button className="btn primary block" disabled={!w} onClick={() => {
-              s.logBody({ date: todayISO(), weightKg: Number(w), bodyFatPct: bf === '' ? undefined : Number(bf) });
+              s.logBody({
+                date: todayISO(),
+                weightKg: Number(w),
+                bodyFatPct: bf === '' ? navyEst : Number(bf),
+                ...(waist !== '' && { waistCm: Number(waist) }),
+                ...(neck !== '' && { neckCm: Number(neck) }),
+                ...(hip !== '' && { hipCm: Number(hip) }),
+              });
               setWeighIn(false);
             }}>{t('Save')}</button>
           </div>
