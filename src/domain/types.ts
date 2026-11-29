@@ -78,6 +78,28 @@ export interface BowelMovement {
   via?: 'manual' | 'agent';
 }
 
+/** Daily routine the user wants to track (skincare, massage, stretching, etc.). */
+export interface Habit {
+  id: string;
+  name: string;
+  createdAt: string;
+}
+
+/** Habits completed on a given day (keyed by date in Firestore). */
+export interface HabitLog {
+  date: string; // YYYY-MM-DD
+  done: string[]; // Habit ids
+}
+
+export const SUGGESTED_HABITS = [
+  'Skincare',
+  'Massage',
+  'Drink water',
+  'Stretching',
+  'Creatine',
+  'Sunlight',
+] as const;
+
 /** Weigh-ins over time, so we can chart the path later. */
 export interface BodyLog {
   date: string; // YYYY-MM-DD

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useRank } from '../../data/useRank';
-import type { FoodEntry, Meal, TrainingEntry } from '../../domain/types';
+import type { BowelMovement, FoodEntry, Meal, TrainingEntry } from '../../domain/types';
 import { MEALS, MEAL_LABEL } from '../../domain/types';
 import { fmt, sumNutrients } from '../../domain/nutrients';
 import { mealForNow, prettyDate, shiftDate, todayISO } from '../../domain/dates';
@@ -8,6 +8,8 @@ import { useStore } from '../../data/store';
 import { sessionsOn, targetsFor } from '../../data/planSelectors';
 import { SessionSheet } from './Session';
 import { CheckInSheet, checkInSummary } from './CheckIn';
+import { BowelSheet, bristolTone } from './BowelSheet';
+import { HabitsCard } from './HabitSheet';
 import { IconChevron, IconMic, IconPlus } from '../components/Icons';
 import { MacroBar, MacroLine, Ring } from '../components/Macros';
 import { NutrientTable } from '../components/NutrientTable';
@@ -34,6 +36,7 @@ type Modal =
   | { kind: 'session'; id: string }
   | { kind: 'quick'; exerciseId: string }
   | { kind: 'checkin' }
+  | { kind: 'bowel'; entry?: BowelMovement }
   | null;
 
 export function Diary() {
@@ -41,12 +44,14 @@ export function Diary() {
   const profile = useStore((s) => s.profile)!;
   const allFood = useStore((s) => s.foodEntries);
   const allTraining = useStore((s) => s.trainingEntries);
+  const allBowel = useStore((s) => s.bowelMovements ?? []);
   const [date, setDate] = useState(todayISO());
   const [modal, setModal] = useState<Modal>(null);
   const [showMicros, setShowMicros] = useState(false);
 
   const food = useMemo(() => allFood.filter((e) => e.date === date), [allFood, date]);
   const training = useMemo(() => allTraining.filter((e) => e.date === date), [allTraining, date]);
+  const dayBowel = useMemo(() => allBowel.filter((b) => b.date === date).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? '')), [allBowel, date]);
   const totals = useMemo(() => sumNutrients(food.map((e) => e.nutrients)), [food]);
   const burned = training.reduce((s, tr) => s + tr.kcal, 0);
   // Planned sessions are already part of your targets (activity level). Extra activity — a walk,
@@ -78,6 +83,8 @@ export function Diary() {
         </div>
         {checkIn ? <span className="badge sea">{t('Done')}</span> : <IconPlus width={18} height={18} style={{ color: 'var(--accent)' }} />}
       </button>
+
+      <HabitsCard date={date} compact />
 
       <section className="card" aria-label={t('Daily summary')}>
         <div className="row" style={{ gap: 18 }}>
@@ -213,12 +220,27 @@ export function Diary() {
         )}
       </section>
 
+      <div className="row between" style={{ padding: '2px 4px 10px' }}>
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <span className="tiny muted">{t('Digestion')}</span>
+          {dayBowel.map((b) => (
+            <button key={b.id} type="button" className="chip" style={{ padding: '2px 8px', fontSize: 11.5 }} onClick={() => setModal({ kind: 'bowel', entry: b })}>
+              <span style={{ color: bristolTone(b.bristol) }}>{t('Type {n}', { n: b.bristol })}</span>{b.time ? ` · ${b.time}` : ''}
+            </button>
+          ))}
+        </div>
+        <button className="btn ghost tiny" style={{ minHeight: 0, padding: '4px 8px', color: 'var(--muted)' }} onClick={() => setModal({ kind: 'bowel' })}>
+          <IconPlus width={14} height={14} /> {t('Log')}
+        </button>
+      </div>
+
       {modal?.kind === 'add' && <AddFoodSheet date={date} meal={modal.meal} onClose={() => setModal(null)} />}
       {modal?.kind === 'edit' && <AddFoodSheet date={date} meal={modal.entry.meal} entry={modal.entry} onClose={() => setModal(null)} />}
       {modal?.kind === 'voice' && <VoiceLogSheet date={date} onClose={() => setModal(null)} />}
       {modal?.kind === 'exercise' && <ExercisePickerSheet date={date} onClose={() => setModal(null)} />}
       {modal?.kind === 'edit-training' && <TrainingLogSheet date={date} entry={modal.entry} onClose={() => setModal(null)} />}
       {modal?.kind === 'checkin' && <CheckInSheet date={date} onClose={() => setModal(null)} />}
+      {modal?.kind === 'bowel' && <BowelSheet date={date} entry={modal.entry} onClose={() => setModal(null)} />}
       {modal?.kind === 'session' && <SessionSheet sessionId={modal.id} onClose={() => setModal(null)} />}
       {modal?.kind === 'quick' && (
         <TrainingLogSheet date={date} exercise={SEED_EXERCISES.find((e) => e.id === modal.exerciseId)} onClose={() => setModal(null)} />

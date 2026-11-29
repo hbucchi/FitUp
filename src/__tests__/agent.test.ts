@@ -59,6 +59,22 @@ describe('tools', () => {
     expect(c.logged[0].kind).toBe('bowel');
     expect(() => executeTool('log_bowel_movement', { bristol: 9 }, c)).toThrow(/1 to 7/);
   });
+  test('log_habit creates or matches a habit and marks it done for the day', () => {
+    const c = ctx();
+    const r1 = executeTool('log_habit', { name: 'Skincare' }, c) as any;
+    expect(r1).toMatchObject({ logged: true, habit: 'Skincare', created: true });
+    expect(useStore.getState().habits).toHaveLength(1);
+    const id = useStore.getState().habits[0].id;
+    expect(useStore.getState().habitLogs[0]).toMatchObject({ date: c.date, done: [id] });
+    // matching existing habit does not duplicate it
+    const r2 = executeTool('log_habit', { name: 'skincare' }, c) as any;
+    expect(r2).toMatchObject({ logged: true, habit: 'Skincare', created: false });
+    expect(useStore.getState().habits).toHaveLength(1);
+    // toggling off removes the empty day log
+    useStore.getState().toggleHabit(c.date, id);
+    expect(useStore.getState().habitLogs).toHaveLength(0);
+    expect(() => executeTool('log_habit', { name: '   ' }, c)).toThrow(/habit name/);
+  });
   test('estimates are off unless allowed', () => {
     const args = { name: 'Burrito bowl', serving_label: 'bowl', serving_grams: 500, kcal: 750, protein_g: 45, carbs_g: 80, fat_g: 25 };
     expect(() => executeTool('create_food', args, ctx())).toThrow(/Estimates are turned off/);

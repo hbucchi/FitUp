@@ -1,6 +1,6 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { ActivePlan, BodyLog, BowelMovement, CheckIn, Symptom, Exercise, Food, FoodEntry, NutritionPlan, Objective, PlanReview, PlannedSession, Profile, TrainingEntry } from '../domain/types';
+import type { ActivePlan, BodyLog, BowelMovement, CheckIn, Habit, HabitLog, Symptom, Exercise, Food, FoodEntry, NutritionPlan, Objective, PlanReview, PlannedSession, Profile, TrainingEntry } from '../domain/types';
 
 /**
  * Local-first app state. Persisted to localStorage for the MVP; the same shape
@@ -24,6 +24,8 @@ export interface AppState {
   checkIns: CheckIn[];
   symptoms: Symptom[];
   bowelMovements: BowelMovement[];
+  habits: Habit[];
+  habitLogs: HabitLog[];
   /** highest training rank already celebrated (index into RANKS); undefined until first computed */
   rankSeen?: number;
 
@@ -54,6 +56,10 @@ export interface AppState {
   removeSymptom: (id: string) => void;
   saveBowel: (b: BowelMovement) => void;
   removeBowel: (id: string) => void;
+  saveHabit: (h: Habit) => void;
+  removeHabit: (id: string) => void;
+  toggleHabit: (date: string, habitId: string) => void;
+  setHabitDone: (date: string, habitId: string, done: boolean) => void;
   resetAll: () => void;
 }
 
@@ -78,6 +84,8 @@ const empty = {
   checkIns: [],
   symptoms: [],
   bowelMovements: [],
+  habits: [],
+  habitLogs: [],
 };
 
 export const useStore = create<AppState>()(
@@ -138,6 +146,34 @@ export const useStore = create<AppState>()(
       removeSymptom: (id) => set((s) => ({ symptoms: s.symptoms.filter((y) => y.id !== id) })),
       saveBowel: (x) => set((s) => ({ bowelMovements: [...(s.bowelMovements ?? []).filter((y) => y.id !== x.id), x] })),
       removeBowel: (id) => set((s) => ({ bowelMovements: (s.bowelMovements ?? []).filter((y) => y.id !== id) })),
+      saveHabit: (h) => set((s) => {
+        const list = s.habits ?? [];
+        const exists = list.some((x) => x.id === h.id);
+        return { habits: exists ? list.map((x) => (x.id === h.id ? h : x)) : [...list, h] };
+      }),
+      removeHabit: (id) => set((s) => ({
+        habits: (s.habits ?? []).filter((x) => x.id !== id),
+        habitLogs: (s.habitLogs ?? [])
+          .map((l) => (l.done.includes(id) ? { ...l, done: l.done.filter((x) => x !== id) } : l))
+          .filter((l) => l.done.length > 0),
+      })),
+      toggleHabit: (date, habitId) => set((s) => {
+        const logs = s.habitLogs ?? [];
+        const cur = logs.find((l) => l.date === date);
+        const has = cur?.done.includes(habitId) ?? false;
+        const done = has ? cur!.done.filter((x) => x !== habitId) : [...(cur?.done ?? []), habitId];
+        const rest = logs.filter((l) => l.date !== date);
+        return { habitLogs: done.length ? [...rest, { date, done }].sort((a, b) => a.date.localeCompare(b.date)) : rest };
+      }),
+      setHabitDone: (date, habitId, isDone) => set((s) => {
+        const logs = s.habitLogs ?? [];
+        const cur = logs.find((l) => l.date === date);
+        const has = cur?.done.includes(habitId) ?? false;
+        if (has === isDone) return s;
+        const done = isDone ? [...(cur?.done ?? []), habitId] : (cur?.done ?? []).filter((x) => x !== habitId);
+        const rest = logs.filter((l) => l.date !== date);
+        return { habitLogs: done.length ? [...rest, { date, done }].sort((a, b) => a.date.localeCompare(b.date)) : rest };
+      }),
       resetAll: () => set({ ...empty }),
     }),
     { name: 'micenae:v1', version: 1 },

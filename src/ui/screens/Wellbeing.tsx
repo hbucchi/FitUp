@@ -10,6 +10,7 @@ import { IconMic, IconPlus } from '../components/Icons';
 import { CheckInSheet, checkInSummary } from './CheckIn';
 import { SymptomSheet } from './SymptomSheet';
 import { BowelSheet, bristolBand, bristolTone } from './BowelSheet';
+import { HabitsCard } from './HabitSheet';
 import { VoiceLogSheet } from './VoiceLog';
 import { t } from '../../i18n';
 
@@ -45,6 +46,7 @@ export function Wellbeing() {
   const bowel = useStore((s) => s.bowelMovements ?? []);
   const assistantOn = agentReady(useAssistant());
   const [modal, setModal] = useState<'checkin' | 'symptom' | 'bowel' | 'voice' | { edit: Symptom } | { bowel: BowelMovement } | null>(null);
+  const [showDigestion, setShowDigestion] = useState(false);
 
   const todayCheckIn = checkIns.find((c) => c.date === today);
   const todaySymptoms = symptoms.filter((s) => s.date === today).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
@@ -102,7 +104,8 @@ export function Wellbeing() {
         <button className="btn" onClick={() => setModal('checkin')}>{todayCheckIn ? t('Edit check-in') : t('Check-in')}</button>
         <button className="btn" onClick={() => setModal('symptom')}><IconPlus /> {t('Symptom')}</button>
       </div>
-      <button className="btn block" style={{ marginTop: -4, marginBottom: 14 }} onClick={() => setModal('bowel')}><IconPlus /> {t('Bowel movement')}</button>
+
+      <HabitsCard date={today} />
 
       <section className="card flush">
         <div className="meal-head"><h2 className="h-section">{t('Today')}</h2></div>
@@ -110,21 +113,7 @@ export function Wellbeing() {
           {todayCheckIn ? checkInSummary(todayCheckIn) || t('Checked in') : t('No check-in yet.')}
         </div>
         {todaySymptoms.length > 0 && <ul className="list">{todaySymptoms.map((s) => row(s))}</ul>}
-        {todayBowel.length > 0 && <ul className="list">{todayBowel.map(bowelRow)}</ul>}
       </section>
-
-      {bowel.length > 0 && (
-        <section className="card">
-          <div className="card-head"><h2 className="h-section">{t('Digestion · 7 days')}</h2></div>
-          <div className="grid3">
-            <div className="stat"><div className="k">{t('Bowel movements')}</div><div className="v">{week.length}</div></div>
-            <div className="stat"><div className="k">{t('Average type')}</div><div className="v" style={{ color: avgType != null ? bristolTone(Math.round(avgType)) : undefined }}>{avgType != null ? avgType.toFixed(1) : '—'}</div></div>
-            <div className="stat"><div className="k">{t('Last')}</div><div className="v">{daysSince == null ? '—' : daysSince === 0 ? t('Today') : t('{n} d ago', { n: daysSince })}</div></div>
-          </div>
-          {avgType != null && <div className="tiny muted" style={{ marginTop: 8 }}>{bristolBand(Math.round(avgType))} · {t('types 3–4 are the healthy range')}</div>}
-          {daysSince != null && daysSince >= 3 && <div className="notice small" style={{ marginTop: 8 }}>{t('{n} days without a bowel movement — more water, fibre and a walk help.', { n: daysSince })}</div>}
-        </section>
-      )}
 
       <section className="card">
         <div className="card-head">
@@ -150,6 +139,38 @@ export function Wellbeing() {
           <ul className="list">{month.slice(0, 12).map((s) => row(s, true))}</ul>
         </section>
       )}
+
+      <section className="card">
+        <div className="card-head" style={{ marginBottom: showDigestion ? 10 : 0 }}>
+          <h2 className="h-section">{t('Digestion')}</h2>
+          <div className="row" style={{ gap: 2 }}>
+            <button className="btn ghost tiny" onClick={() => setModal('bowel')}><IconPlus width={15} height={15} /> {t('Log')}</button>
+            <button className="btn ghost tiny" onClick={() => setShowDigestion((s) => !s)}>{showDigestion ? t('Hide') : t('Show')}</button>
+          </div>
+        </div>
+        {showDigestion ? (
+          <>
+            {bowel.length > 0 ? (
+              <>
+                <div className="grid3">
+                  <div className="stat"><div className="k">{t('Bowel movements')}</div><div className="v">{week.length}</div></div>
+                  <div className="stat"><div className="k">{t('Average type')}</div><div className="v" style={{ color: avgType != null ? bristolTone(Math.round(avgType)) : undefined }}>{avgType != null ? avgType.toFixed(1) : '—'}</div></div>
+                  <div className="stat"><div className="k">{t('Last')}</div><div className="v">{daysSince == null ? '—' : daysSince === 0 ? t('Today') : t('{n} d ago', { n: daysSince })}</div></div>
+                </div>
+                {avgType != null && <div className="tiny muted" style={{ marginTop: 8 }}>{bristolBand(Math.round(avgType))} · {t('types 3–4 are the healthy range')}</div>}
+                {daysSince != null && daysSince >= 3 && <div className="notice small" style={{ marginTop: 8 }}>{t('{n} days without a bowel movement — more water, fibre and a walk help.', { n: daysSince })}</div>}
+                {todayBowel.length > 0 && <ul className="list" style={{ marginTop: 10, borderTop: '1px solid var(--line)' }}>{todayBowel.map(bowelRow)}</ul>}
+              </>
+            ) : (
+              <p className="muted small" style={{ margin: 0 }}>{t('Nothing logged yet.')}</p>
+            )}
+          </>
+        ) : (
+          <p className="muted small" style={{ margin: '4px 0 0' }}>
+            {daysSince == null ? t('Bowel log and 7-day summary') : daysSince === 0 ? t('Last logged today') : t('Last logged {n} d ago', { n: daysSince })}
+          </p>
+        )}
+      </section>
 
       {modal === 'checkin' && <CheckInSheet date={today} onClose={() => setModal(null)} />}
       {modal === 'symptom' && <SymptomSheet date={today} onClose={() => setModal(null)} />}

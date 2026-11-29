@@ -21,7 +21,8 @@ export type LoggedItem =
   | { kind: 'training'; entry: TrainingEntry }
   | { kind: 'checkin'; entry: CheckIn & { id: string }; previous?: CheckIn }
   | { kind: 'symptom'; entry: Symptom }
-  | { kind: 'bowel'; entry: BowelMovement };
+  | { kind: 'bowel'; entry: BowelMovement }
+  | { kind: 'habit'; entry: { id: string; habitId: string; name: string; date: string; created?: boolean } };
 
 export interface AgentContext {
   date: string;
@@ -180,6 +181,18 @@ export const TOOLS: ToolDef[] = [
         note: { type: 'string', description: 'Short context, e.g. "after coffee"' },
       },
       required: ['bristol'],
+    },
+  },
+  {
+    name: 'log_habit',
+    description:
+      'Mark a daily habit/routine as done for the day (e.g. skincare, massage, stretching, reading, creatine). Matches an existing habit by name or creates a new one if needed. One call per habit.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Short habit name, e.g. "Skincare", "Massage"' },
+      },
+      required: ['name'],
     },
   },
 ];
@@ -396,6 +409,23 @@ export function executeTool(name: string, input: Input, ctx: AgentContext): unkn
       ctx.logged.push({ kind: 'bowel', entry });
       return { logged: true, bristol, description: BRISTOL[bristol as BristolType] };
     }
+    case 'log_habit': {
+      const raw = String(input.name ?? '').trim();
+      if (!raw) throw new ToolError('Give a habit name.');
+      const norm = normalize(raw);
+      const habits = store.habits ?? [];
+      let habit = habits.find((h) => normalize(h.name) === norm)
+        ?? habits.find((h) => normalize(h.name).includes(norm) || norm.includes(normalize(h.name)));
+      let created = false;
+      if (!habit) {
+        habit = { id: uid(), name: raw, createdAt: new Date().toISOString() };
+        store.saveHabit(habit);
+        created = true;
+      }
+      store.setHabitDone(ctx.date, habit.id, true);
+      ctx.logged.push({ kind: 'habit', entry: { id: `habit-${habit.id}-${ctx.date}`, habitId: habit.id, name: habit.name, date: ctx.date, created } });
+      return { logged: true, habit: habit.name, created };
+    }
     default:
       throw new ToolError(`Unknown tool ${name}`);
   }
@@ -421,6 +451,7 @@ How to work:
 - If they mention sleep, mood, energy, stress or soreness, call log_checkin (scales 1–5; "tired" ≈ energy 2, "great" ≈ 5).
 - If they mention a symptom (headache, cramp, pain, nausea…), call log_symptom once per symptom. Record it; don't diagnose.
 - If they mention a bowel movement (pooped, went to the toilet, fiz cocô, evacuei…), call log_bowel_movement with the Bristol type.
+- If they mention completing a daily habit or self-care routine (skincare, massage, stretching, creatine, reading…), call log_habit once per habit.
 - If a tool returns an error, correct the call and retry.
 - Never ask questions. Make reasonable assumptions instead.
 
