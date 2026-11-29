@@ -4,9 +4,11 @@ import { SYMPTOM_KINDS } from '../../domain/types';
 import { addDays, weekday } from '../../domain/programs';
 import { prettyDate, todayISO } from '../../domain/dates';
 import { recoverySignals } from '../../domain/weekly';
+import { habitConsistencySeries, wellbeingSeries } from '../../domain/analytics';
 import { useStore } from '../../data/store';
 import { agentReady, useAssistant } from '../../agent/settings';
 import { IconMic, IconPlus } from '../components/Icons';
+import { BarTrendChart } from '../components/Charts';
 import { CheckInSheet, checkInSummary } from './CheckIn';
 import { SymptomSheet } from './SymptomSheet';
 import { BowelSheet, bristolBand, bristolTone } from './BowelSheet';
@@ -48,9 +50,12 @@ export function Wellbeing() {
   const checkIns = useStore((s) => s.checkIns);
   const symptoms = useStore((s) => s.symptoms);
   const bowel = useStore((s) => s.bowelMovements ?? []);
+  const habits = useStore((s) => s.habits ?? []);
+  const habitLogs = useStore((s) => s.habitLogs ?? []);
   const assistantOn = agentReady(useAssistant());
   const [modal, setModal] = useState<'checkin' | 'symptom' | 'bowel' | 'voice' | { edit: Symptom } | { bowel: BowelMovement } | null>(null);
   const [showDigestion, setShowDigestion] = useState(false);
+  const [trendView, setTrendView] = useState<'sleep' | 'energy' | 'stress' | 'soreness'>('sleep');
 
   const cycle = profile?.cycleTracking ? cyclePhase(profile.cycleStarts, today) : undefined;
   const logPeriodStart = () => {
@@ -62,12 +67,11 @@ export function Wellbeing() {
 
   const todayCheckIn = checkIns.find((c) => c.date === today);
   const todaySymptoms = symptoms.filter((s) => s.date === today).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
-  const days = useMemo(
-    () => Array.from({ length: 14 }, (_, i) => addDays(today, i - 13)).map((date) => {
-      const c = checkIns.find((x) => x.date === date);
-      return { date, sleep: c?.sleepHours, mood: c?.mood };
-    }),
-    [checkIns, today],
+  const days = useMemo(() => wellbeingSeries(checkIns, today, 14), [checkIns, today]);
+  const habitTrend = useMemo(() => habitConsistencySeries(habits, habitLogs, today, 14), [habits, habitLogs, today]);
+  const habitAvgPct = useMemo(
+    () => (habitTrend.length ? Math.round(habitTrend.reduce((s, d) => s + d.pct, 0) / habitTrend.length) : 0),
+    [habitTrend],
   );
   const rec = useMemo(() => recoverySignals(checkIns, today, symptoms), [checkIns, symptoms, today]);
   const month = symptoms.filter((s) => s.date >= addDays(today, -30) && s.date < today).sort((a, b) => b.date.localeCompare(a.date) || (b.time ?? '').localeCompare(a.time ?? ''));
@@ -152,9 +156,39 @@ export function Wellbeing() {
       <section className="card">
         <div className="card-head">
           <h2 className="h-section">{t('14 days')}</h2>
-          <span className="tiny muted"><span style={{ color: 'var(--accent)' }}>■</span> {t('sleep ·')} <span style={{ color: 'var(--sea)' }}>●</span> {t('mood')}</span>
+          {trendView === 'sleep' && (
+            <span className="tiny muted"><span style={{ color: 'var(--accent)' }}>■</span> {t('sleep ·')} <span style={{ color: 'var(--sea)' }}>●</span> {t('mood')}</span>
+          )}
         </div>
-        <Trend days={days} />
+        <div className="chips" style={{ marginBottom: 10 }}>
+          <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={trendView === 'sleep'} onClick={() => setTrendView('sleep')}>{t('Sleep & mood')}</button>
+          <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={trendView === 'energy'} onClick={() => setTrendView('energy')}>{t('Energy')}</button>
+          <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={trendView === 'stress'} onClick={() => setTrendView('stress')}>{t('Stress')}</button>
+          <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={trendView === 'soreness'} onClick={() => setTrendView('soreness')}>{t('Soreness')}</button>
+        </div>
+        {trendView === 'sleep' ? (
+          <Trend days={days} />
+        ) : (
+          <BarTrendChart
+            data={days.map((d) => {
+              const v = d[trendView] ?? 0;
+              const barColor =
+                trendView === 'energy'
+                  ? v >= 4 ? 'var(--good)' : v > 0 && v <= 2 ? 'var(--danger)' : 'var(--sea)'
+                  : v >= 4 ? 'var(--danger)' : 'var(--carbs)';
+              return {
+                key: d.date,
+                label: DAY[weekday(d.date)],
+                fullLabel: prettyDate(d.date),
+                value: v,
+                color: barColor,
+              };
+            })}
+            maxOverride={5}
+            formatValue={(v) => (v > 0 ? `${v}/5` : '—')}
+            ariaLabel={t('14 days')}
+          />
+        )}
         {rec.checkIns > 0 && (
           <div className="grid3" style={{ marginTop: 10 }}>
             <div className="stat"><div className="k">{t('Sleep · 7 d')}</div><div className="v">{rec.sleepAvg != null ? `${rec.sleepAvg.toFixed(1)} h` : '—'}</div></div>
@@ -163,6 +197,29 @@ export function Wellbeing() {
           </div>
         )}
       </section>
+
+      {habits.length > 0 && (
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2 className="h-section">{t('Habit consistency')}</h2>
+              <div className="tiny muted num">{t('14-day avg: {pct}%', { pct: habitAvgPct })}</div>
+            </div>
+          </div>
+          <BarTrendChart
+            data={habitTrend.map((d) => ({
+              key: d.date,
+              label: DAY[weekday(d.date)],
+              fullLabel: `${prettyDate(d.date)} · ${d.done}/${d.total}`,
+              value: d.pct,
+              color: d.pct === 100 ? 'var(--good)' : 'var(--accent)',
+            }))}
+            maxOverride={100}
+            formatValue={(v) => `${Math.round(v)}%`}
+            ariaLabel={t('Habit consistency')}
+          />
+        </section>
+      )}
 
       {month.length > 0 && (
         <section className="card flush">

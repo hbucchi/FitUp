@@ -4,9 +4,11 @@ import { TRIAL_KINDS } from '../../domain/types';
 import { prettyDate, todayISO } from '../../domain/dates';
 import { fmt } from '../../domain/nutrients';
 import { weeklyMuscleSets, workloadACWR } from '../../domain/weekly';
+import { strengthProgressionByExercise, trialSeries, weeklyTrainingSeries } from '../../domain/analytics';
 import { uid, useStore } from '../../data/store';
 import { Sheet } from '../components/Sheet';
 import { IconPlus } from '../components/Icons';
+import { AreaLineChart, BarTrendChart, shortDateLabel, Sparkline } from '../components/Charts';
 import { CustomExerciseForm, ExerciseList, TrainingLogSheet, useExercises } from './TrainingLog';
 import { describeTraining } from './Diary';
 import { SessionSheet, shortPrescription } from './Session';
@@ -69,6 +71,8 @@ export function Training() {
   const [creating, setCreating] = useState(false);
   const [trialOpen, setTrialOpen] = useState(false);
   const [openSession, setOpenSession] = useState<string | null>(null);
+  const [selectedLift, setSelectedLift] = useState<string | null>(null);
+  const [weeklyMetric, setWeeklyMetric] = useState<'hardSets' | 'minutes' | 'kcal' | 'sessions'>('minutes');
   const today = todayISO();
   const planned = useStore((s) => s.plannedSessions);
   const plan = useStore((s) => s.activePlan);
@@ -78,9 +82,21 @@ export function Training() {
     .sort((a, b) => a.date.localeCompare(b.date))[0];
   const recent = [...entries].sort((a, b) => (b.date + (b.time ?? '')).localeCompare(a.date + (a.time ?? ''))).slice(0, 6);
 
-  // Analytics: weekly muscle sets & ACWR (T-05, T-07)
+  // Analytics: weekly muscle sets, ACWR, strength e1RM progression & 8-week volume
   const muscleSets = useMemo(() => weeklyMuscleSets(entries, exercises, today), [entries, exercises, today]);
   const acwr = useMemo(() => workloadACWR(entries, today), [entries, today]);
+  const strengthProg = useMemo(() => strengthProgressionByExercise(entries), [entries]);
+  const activeLift = useMemo(
+    () => strengthProg.find((p) => p.exerciseId === selectedLift) ?? strengthProg[0],
+    [strengthProg, selectedLift],
+  );
+  const weeklySeries = useMemo(() => weeklyTrainingSeries(entries, today, 8), [entries, today]);
+  const hasWeeklyData = weeklySeries.some((w) => w.sessions > 0);
+  const weeklyAvg = useMemo(() => {
+    const active = weeklySeries.filter((w) => w.sessions > 0);
+    if (!active.length) return 0;
+    return active.reduce((s, w) => s + w[weeklyMetric], 0) / active.length;
+  }, [weeklySeries, weeklyMetric]);
 
   // Personal best per trial kind (T-09)
   const bestTrials = useMemo(() => {
@@ -121,6 +137,99 @@ export function Training() {
               <div className="eyebrow">{t('Rest day')}</div>
               <div className="small muted">{next ? t('Next: {s} — {d}', { s: tTitle(next.title), d: prettyDate(next.date) }) : t('No more sessions planned.')}</div>
               {next && <button className="btn ghost" style={{ paddingLeft: 0 }} onClick={() => setOpenSession(next.id)}>{t('Preview')}</button>}
+            </div>
+          )}
+        </section>
+      )}
+
+      {hasWeeklyData && (
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2 className="h-section">{t('Training over time')}</h2>
+              <div className="tiny muted">
+                {t('Last 8 weeks · avg {v}', {
+                  v:
+                    weeklyMetric === 'minutes'
+                      ? `${Math.round(weeklyAvg)} min`
+                      : weeklyMetric === 'kcal'
+                        ? `${Math.round(weeklyAvg)} kcal`
+                        : weeklyMetric === 'hardSets'
+                          ? `${Math.round(weeklyAvg)} ${t('sets')}`
+                          : `${weeklyAvg.toFixed(1)}`,
+                })}
+              </div>
+            </div>
+          </div>
+          <div className="chips" style={{ marginBottom: 10 }}>
+            <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={weeklyMetric === 'minutes'} onClick={() => setWeeklyMetric('minutes')}>{t('Minutes')}</button>
+            <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={weeklyMetric === 'hardSets'} onClick={() => setWeeklyMetric('hardSets')}>{t('Sets')}</button>
+            <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={weeklyMetric === 'kcal'} onClick={() => setWeeklyMetric('kcal')}>{t('Calories')}</button>
+            <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={weeklyMetric === 'sessions'} onClick={() => setWeeklyMetric('sessions')}>{t('Sessions')}</button>
+          </div>
+          <BarTrendChart
+            data={weeklySeries.map((w) => ({
+              key: w.weekStart,
+              label: shortDateLabel(w.weekStart),
+              fullLabel: t('Week of {d}', { d: prettyDate(w.weekStart) }),
+              value: w[weeklyMetric],
+            }))}
+            unit={weeklyMetric === 'minutes' ? 'min' : weeklyMetric === 'kcal' ? 'kcal' : weeklyMetric === 'hardSets' ? t('sets') : ''}
+            color={weeklyMetric === 'hardSets' ? 'var(--sea)' : weeklyMetric === 'kcal' ? 'var(--carbs)' : 'var(--accent)'}
+            ariaLabel={t('Training over time')}
+          />
+        </section>
+      )}
+
+      {strengthProg.length > 0 && activeLift && (
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2 className="h-section">{t('Strength progression')}</h2>
+              <div className="tiny muted">{t('Estimated 1RM (Epley) · best {v} kg', { v: fmt(activeLift.best, 1) })}</div>
+            </div>
+            {activeLift.points.length >= 2 && (
+              <span
+                className="badge num"
+                style={{ color: activeLift.deltaKg > 0 ? 'var(--good)' : activeLift.deltaKg < 0 ? 'var(--danger)' : undefined }}
+              >
+                {activeLift.deltaKg > 0 ? '+' : ''}{activeLift.deltaKg.toFixed(1)} kg ({activeLift.deltaPct > 0 ? '+' : ''}{activeLift.deltaPct.toFixed(1)}%)
+              </span>
+            )}
+          </div>
+          <div className="chips" style={{ marginBottom: 10 }}>
+            {strengthProg.slice(0, 8).map((p) => (
+              <button
+                key={p.exerciseId}
+                type="button"
+                className="chip"
+                style={{ padding: '4px 10px', fontSize: 12 }}
+                aria-pressed={activeLift.exerciseId === p.exerciseId}
+                onClick={() => setSelectedLift(p.exerciseId)}
+              >
+                {t(p.exerciseName)}
+              </button>
+            ))}
+          </div>
+          {activeLift.points.length >= 2 ? (
+            <AreaLineChart
+              data={activeLift.points.map((pt) => ({
+                date: pt.date,
+                value: pt.e1rm,
+                label: `${prettyDate(pt.date)} · ${pt.topReps}×${fmt(pt.topWeight, 1)} kg`,
+              }))}
+              unit="kg"
+              decimals={1}
+              color="var(--sea)"
+              ariaLabel={t('Strength progression')}
+            />
+          ) : (
+            <div className="tiny muted">
+              {t('Latest: {v} kg e1RM ({r}×{w} kg). Log another session to see the progression curve.', {
+                v: fmt(activeLift.latest, 1),
+                r: activeLift.points[0].topReps,
+                w: fmt(activeLift.points[0].topWeight, 1),
+              })}
             </div>
           )}
         </section>
@@ -171,18 +280,22 @@ export function Training() {
           </p>
         ) : (
           <ul className="list">
-            {bestTrials.map(([k, info]) => (
-              <li key={k} className="row between" style={{ padding: '8px 0', borderTop: '1px solid var(--line)' }}>
-                <div>
-                  <div style={{ fontWeight: 600 }}>{t(TRIAL_KINDS[k].label)}</div>
-                  <div className="tiny muted">{t('Best: {v} {u}', { v: fmt(info.best, 1), u: TRIAL_KINDS[k].unit })} · {prettyDate(info.latest.date)}</div>
-                </div>
-                <div className="row" style={{ gap: 6 }}>
-                  <span className="badge sea num">{fmt(info.latest.value, 1)} {TRIAL_KINDS[k].unit}</span>
-                  <button className="btn ghost danger tiny" style={{ minHeight: 0, padding: '2px 6px' }} onClick={() => removeTrial(info.latest.id)}>×</button>
-                </div>
-              </li>
-            ))}
+            {bestTrials.map(([k, info]) => {
+              const pts = trialSeries(trials, k);
+              return (
+                <li key={k} className="row between" style={{ padding: '8px 0', borderTop: '1px solid var(--line)', gap: 8 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 600 }}>{t(TRIAL_KINDS[k].label)}</div>
+                    <div className="tiny muted">{t('Best: {v} {u}', { v: fmt(info.best, 1), u: TRIAL_KINDS[k].unit })} · {prettyDate(info.latest.date)}</div>
+                  </div>
+                  {pts.length >= 2 && <Sparkline values={pts.map((p) => p.value)} color="var(--sea)" />}
+                  <div className="row" style={{ gap: 6 }}>
+                    <span className="badge sea num">{fmt(info.latest.value, 1)} {TRIAL_KINDS[k].unit}</span>
+                    <button className="btn ghost danger tiny" style={{ minHeight: 0, padding: '2px 6px' }} onClick={() => removeTrial(info.latest.id)}>×</button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
       </section>

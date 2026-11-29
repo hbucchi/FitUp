@@ -1,9 +1,11 @@
-import { useState } from 'react';
-import { bodyMetrics, dailyTargets, GOAL_LABEL, navyBodyFatPct, rollingWeightAverage } from '../../domain/metrics';
+import { useMemo, useState } from 'react';
+import { bodyMetrics, dailyTargets, GOAL_LABEL, navyBodyFatPct } from '../../domain/metrics';
+import { bodyCompositionSeries } from '../../domain/analytics';
 import { ascent } from '../../domain/objective';
 import { addDays } from '../../domain/programs';
 import { useRank } from '../../data/useRank';
 import { RankImage } from '../components/RankImage';
+import { AreaLineChart } from '../components/Charts';
 import { fmt } from '../../domain/nutrients';
 import { prettyDate, todayISO } from '../../domain/dates';
 import { useStore } from '../../data/store';
@@ -18,29 +20,70 @@ import { PREVIEW } from '../../firebase/app';
 import { signOutAndClear } from '../../firebase/sync';
 import { getTheme, setTheme, THEMES, type ThemeId } from '../theme';
 import { LOCALE, setLocale, t } from '../../i18n';
+import type { BodyLog, Objective } from '../../domain/types';
 
-function WeightTrendChart({ logs }: { logs: { date: string; weightKg: number }[] }) {
-  const pts = rollingWeightAverage(logs).slice(-30);
-  if (pts.length < 2) return null;
-  const W = 300, H = 88, pad = 10;
-  const vals = pts.flatMap((p) => [p.weightKg, p.avgKg]);
-  const lo = Math.min(...vals) - 0.5;
-  const hi = Math.max(...vals) + 0.5;
-  const x = (i: number) => pad + (i / (pts.length - 1)) * (W - pad * 2);
-  const y = (v: number) => H - pad - ((v - lo) / Math.max(0.5, hi - lo)) * (H - pad * 2);
-  const line = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${x(i).toFixed(1)},${y(p.avgKg).toFixed(1)}`).join(' ');
-  return (
-    <div style={{ marginTop: 12 }}>
-      <div className="row between tiny muted" style={{ marginBottom: 4 }}>
-        <span>{t('Weight trend (7-day avg)')}</span>
-        <span className="num">{fmt(pts[pts.length - 1].avgKg, 1)} kg</span>
+type BodyMetricTab = 'weight' | 'bodyFat' | 'leanMass';
+
+function BodyEvolutionChart({ logs, fallbackBf, objective }: { logs: BodyLog[]; fallbackBf: number; objective?: Objective }) {
+  const [tab, setTab] = useState<BodyMetricTab>('weight');
+  const series = useMemo(() => bodyCompositionSeries(logs, fallbackBf).slice(-45), [logs, fallbackBf]);
+  if (series.length < 2) {
+    return (
+      <div className="tiny muted" style={{ marginTop: 12 }}>
+        {t('Log at least 2 weigh-ins to chart your body evolution.')}
       </div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={t('Weight trend (7-day avg)')}>
-        {pts.map((p, i) => (
-          <circle key={p.date} cx={x(i)} cy={y(p.weightKg)} r="2.2" fill="var(--muted)" opacity="0.55" />
-        ))}
-        <path d={line} fill="none" stroke="var(--accent)" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+    );
+  }
+
+  const bfSeries = series.filter((p) => p.bodyFatPct != null);
+  const leanSeries = series.filter((p) => p.leanMassKg != null);
+
+  const data =
+    tab === 'weight'
+      ? series.map((p) => ({ date: p.date, value: p.avgWeightKg, raw: p.weightKg }))
+      : tab === 'bodyFat'
+        ? bfSeries.map((p) => ({ date: p.date, value: p.bodyFatPct! }))
+        : leanSeries.map((p) => ({ date: p.date, value: p.leanMassKg! }));
+
+  const first = data[0]?.value;
+  const last = data[data.length - 1]?.value;
+  const delta = first != null && last != null ? last - first : undefined;
+  const unit = tab === 'bodyFat' ? '%' : 'kg';
+  const color = tab === 'weight' ? 'var(--accent)' : tab === 'bodyFat' ? 'var(--fat)' : 'var(--sea)';
+  const target =
+    tab === 'weight'
+      ? objective?.target.weightKg
+      : tab === 'bodyFat'
+        ? objective?.target.bodyFatPct
+        : undefined;
+
+  return (
+    <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid var(--line)' }}>
+      <div className="row between" style={{ marginBottom: 8, gap: 8 }}>
+        <div className="chips">
+          <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={tab === 'weight'} onClick={() => setTab('weight')}>{t('Weight')}</button>
+          <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={tab === 'bodyFat'} onClick={() => setTab('bodyFat')}>{t('Body fat')}</button>
+          <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={tab === 'leanMass'} onClick={() => setTab('leanMass')}>{t('Lean mass')}</button>
+        </div>
+        {delta != null && data.length >= 2 && (
+          <span className="badge num">
+            {delta > 0 ? '+' : ''}{delta.toFixed(1)} {unit}
+          </span>
+        )}
+      </div>
+      {data.length >= 2 ? (
+        <AreaLineChart
+          data={data}
+          unit={unit}
+          decimals={1}
+          color={color}
+          target={target}
+          targetLabel={target != null ? `${t('Target')} ${fmt(target, 1)} ${unit}` : undefined}
+          ariaLabel={tab === 'weight' ? t('Weight trend (7-day avg)') : tab === 'bodyFat' ? t('Body fat trend') : t('Lean mass trend')}
+        />
+      ) : (
+        <div className="tiny muted">{t('Log body fat in at least 2 weigh-ins to see this trend.')}</div>
+      )}
     </div>
   );
 }
@@ -137,7 +180,7 @@ export function ProfileScreen() {
           <div className="stat"><div className="k">FFMI (norm.)</div><div className="v">{fmt(m.ffmiNormalized, 1)}</div></div>
           <div className="stat"><div className="k">{t('BMI')}</div><div className="v">{fmt(m.bmi, 1)}</div></div>
         </div>
-        <WeightTrendChart logs={s.bodyLog} />
+        <BodyEvolutionChart logs={s.bodyLog} fallbackBf={p.bodyFatPct} objective={s.objective} />
         {s.bodyLog.length > 1 && (
           <div className="small muted" style={{ marginTop: 8 }}>
             {t('{n} weigh-ins · first {w} kg on {d}', { n: s.bodyLog.length, w: fmt(s.bodyLog[0].weightKg, 1), d: prettyDate(s.bodyLog[0].date) })}

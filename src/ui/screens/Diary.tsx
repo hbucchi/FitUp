@@ -4,6 +4,7 @@ import type { BowelMovement, FoodEntry, Meal, TrainingEntry } from '../../domain
 import { MEALS, MEAL_LABEL } from '../../domain/types';
 import { averageNutrients, fmt, sumNutrients } from '../../domain/nutrients';
 import { dailyWaterTargetMl } from '../../domain/metrics';
+import { dailyNutritionSeries } from '../../domain/analytics';
 import { addDays, estimateMinutes } from '../../domain/programs';
 import { mealForNow, nowHHMM, prettyDate, shiftDate, todayISO } from '../../domain/dates';
 import { uid, useStore } from '../../data/store';
@@ -14,6 +15,7 @@ import { BowelSheet, bristolTone } from './BowelSheet';
 import { HabitsCard } from './HabitSheet';
 import { SavedMealsSheet } from './SavedMealsSheet';
 import { IconChevron, IconMic, IconPlus } from '../components/Icons';
+import { BarTrendChart, shortDateLabel } from '../components/Charts';
 import { MacroBar, MacroLine, Ring } from '../components/Macros';
 import { NutrientTable } from '../components/NutrientTable';
 import { AddFoodSheet } from './AddFood';
@@ -58,6 +60,7 @@ export function Diary() {
   const [modal, setModal] = useState<Modal>(null);
   const [showMicros, setShowMicros] = useState(false);
   const [microRange, setMicroRange] = useState<'today' | '7d'>('today');
+  const [trendMetric, setTrendMetric] = useState<'kcal' | 'protein' | 'carbs' | 'fat' | 'waterMl'>('kcal');
 
   const food = useMemo(() => allFood.filter((e) => e.date === date), [allFood, date]);
   const yesterday = useMemo(() => shiftDate(date, -1), [date]);
@@ -65,6 +68,8 @@ export function Diary() {
   const training = useMemo(() => allTraining.filter((e) => e.date === date), [allTraining, date]);
   const dayBowel = useMemo(() => allBowel.filter((b) => b.date === date).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? '')), [allBowel, date]);
   const totals = useMemo(() => sumNutrients(food.map((e) => e.nutrients)), [food]);
+  const trendSeries = useMemo(() => dailyNutritionSeries(allFood, waterLogs, date, 14), [allFood, waterLogs, date]);
+  const hasTrendData = trendSeries.some((d) => d.logged || d.waterMl > 0);
   const weekMicros = useMemo(() => {
     const byDay: Record<string, FoodEntry[]> = {};
     const from = addDays(date, -6);
@@ -312,6 +317,69 @@ export function Diary() {
           </div>
         )}
       </section>
+
+      {hasTrendData && (() => {
+        const isWater = trendMetric === 'waterMl';
+        const loggedDays = trendSeries.filter((d) => (isWater ? d.waterMl > 0 : d.logged));
+        const avgVal = loggedDays.length ? loggedDays.reduce((s, d) => s + d[trendMetric], 0) / loggedDays.length : 0;
+        const targetVal =
+          trendMetric === 'kcal'
+            ? targets.kcal
+            : trendMetric === 'protein'
+              ? targets.protein
+              : trendMetric === 'carbs'
+                ? targets.carbs
+                : trendMetric === 'fat'
+                  ? targets.fat
+                  : waterTarget;
+        const color =
+          trendMetric === 'kcal'
+            ? 'var(--accent)'
+            : trendMetric === 'protein'
+              ? 'var(--protein)'
+              : trendMetric === 'carbs'
+                ? 'var(--carbs)'
+                : trendMetric === 'fat'
+                  ? 'var(--fat)'
+                  : 'var(--sea)';
+        const unit = trendMetric === 'kcal' ? 'kcal' : trendMetric === 'waterMl' ? 'ml' : 'g';
+        return (
+          <section className="card" aria-label={t('14-day nutrition trend')}>
+            <div className="card-head">
+              <div>
+                <h3 className="h-section">{t('14-day trend')}</h3>
+                <div className="tiny muted num">
+                  {t('Avg {v} · {n} d logged', {
+                    v: isWater ? `${(avgVal / 1000).toFixed(2)} L` : `${Math.round(avgVal)} ${unit}`,
+                    n: loggedDays.length,
+                  })}
+                </div>
+              </div>
+            </div>
+            <div className="chips" style={{ marginBottom: 10 }}>
+              <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={trendMetric === 'kcal'} onClick={() => setTrendMetric('kcal')}>{t('Calories')}</button>
+              <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={trendMetric === 'protein'} onClick={() => setTrendMetric('protein')}>{t('Protein')}</button>
+              <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={trendMetric === 'carbs'} onClick={() => setTrendMetric('carbs')}>{t('Carbs')}</button>
+              <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={trendMetric === 'fat'} onClick={() => setTrendMetric('fat')}>{t('Fat')}</button>
+              <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12 }} aria-pressed={trendMetric === 'waterMl'} onClick={() => setTrendMetric('waterMl')}>{t('Water')}</button>
+            </div>
+            <BarTrendChart
+              data={trendSeries.map((d) => ({
+                key: d.date,
+                label: shortDateLabel(d.date),
+                fullLabel: prettyDate(d.date),
+                value: d[trendMetric],
+              }))}
+              unit={unit}
+              color={color}
+              target={targetVal}
+              targetLabel={isWater ? `${(targetVal / 1000).toFixed(1)} L` : `${targetVal} ${unit}`}
+              formatValue={isWater ? (v) => `${(v / 1000).toFixed(2)} L` : undefined}
+              ariaLabel={t('14-day nutrition trend')}
+            />
+          </section>
+        );
+      })()}
 
       <section className="card flush" aria-label={t('Training')}>
         <div className="meal-head">
