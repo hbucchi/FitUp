@@ -12,11 +12,11 @@ import { LevelUp } from './ui/screens/LevelUp';
 import { IconPlan, IconPulse } from './ui/components/IconsExtra';
 import { Wellbeing } from './ui/screens/Wellbeing';
 import { SignIn } from './ui/screens/SignIn';
-import { useAuthUser } from './firebase/auth';
+import { checkRedirectTokenForNativeBridge, signInForNativeBridge, useAuthUser } from './firebase/auth';
 import { db, PREVIEW } from './firebase/app';
 import { startSync, type SyncStatus } from './firebase/sync';
 import { useSession } from './firebase/session';
-import { syncAllReminders } from './native/notifications';
+import { isNativeApp, syncAllReminders } from './native/notifications';
 import { t } from './i18n';
 
 const TABS = [
@@ -45,8 +45,67 @@ function Splash({ text }: { text: string }) {
   );
 }
 
+/** Hosted bridge opened in Chrome Custom Tabs by the Android APK to complete Google OAuth. */
+function NativeAuthBridge() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [returnUrl, setReturnUrl] = useState<string | null>(null);
+
+  const handoff = (idToken: string) => {
+    const url = `com.micenae.app://auth#id_token=${encodeURIComponent(idToken)}`;
+    setReturnUrl(url);
+    window.location.href = url;
+  };
+
+  useEffect(() => {
+    checkRedirectTokenForNativeBridge()
+      .then((tok) => { if (tok) handoff(tok); })
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  }, []);
+
+  const start = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      const tok = await signInForNativeBridge();
+      if (tok) handoff(tok);
+      else setError(t('Could not complete Google sign-in. Please try again.'));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="app">
+      <div className="hero">
+        <div className="mark"><Logo size={56} /></div>
+        <h1 className="h-display" style={{ marginTop: 12 }}>{t('Sign in to Micenae')}</h1>
+        <p className="muted small" style={{ marginTop: 6 }}>
+          {returnUrl ? t('Signed in! Returning you to the Micenae app…') : t('Tap below to sign in with Google and return to the Android app.')}
+        </p>
+        {error && <p className="error" style={{ marginTop: 10 }}>{error}</p>}
+        <div style={{ marginTop: 18 }}>
+          {returnUrl ? (
+            <a href={returnUrl} className="btn primary block" style={{ textDecoration: 'none' }}>
+              {t('Return to Micenae')}
+            </a>
+          ) : (
+            <button className="btn primary block" disabled={busy} onClick={start}>
+              {busy ? t('Signing in…') : t('Continue with Google')}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Decides between sign-in, account sync and local-only mode. */
 export function App() {
+  const isNativeAuthBridge = !isNativeApp() && new URLSearchParams(location.search).get('native-auth') === '1';
+  if (isNativeAuthBridge) return <NativeAuthBridge />;
   return PREVIEW ? <Main /> : <AccountApp />;
 }
 

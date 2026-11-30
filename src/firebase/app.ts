@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app';
-import { connectAuthEmulator, getAuth } from 'firebase/auth';
+import { Capacitor } from '@capacitor/core';
+import { connectAuthEmulator, getAuth, indexedDBLocalPersistence, initializeAuth } from 'firebase/auth';
 import {
   connectFirestoreEmulator,
   initializeFirestore,
@@ -14,7 +15,7 @@ import {
  */
 export const firebaseConfig = {
   apiKey: 'AIzaSyC1suYdXUi_oM3_ANNnLQ-sZBvGtTHr37o',
-  authDomain: 'micenae-ef391.firebaseapp.com',
+  authDomain: 'micenae-ef391.web.app',
   projectId: 'micenae-ef391',
   storageBucket: 'micenae-ef391.firebasestorage.app',
   messagingSenderId: '610228639062',
@@ -26,7 +27,9 @@ export const USE_EMULATORS = import.meta.env.VITE_USE_EMULATORS === 'true';
 export const PREVIEW = import.meta.env.VITE_PREVIEW === 'true';
 
 export const app = initializeApp(firebaseConfig);
-export const auth = getAuth(app);
+export const auth = Capacitor.isNativePlatform()
+  ? initializeAuth(app, { persistence: indexedDBLocalPersistence })
+  : getAuth(app);
 // Offline-first: reads come from a local IndexedDB cache, writes queue while offline.
 export const db = initializeFirestore(app, {
   localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() }),

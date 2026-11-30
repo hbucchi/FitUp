@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { App as CapApp } from '@capacitor/app';
+import { Browser } from '@capacitor/browser';
 import {
+  getRedirectResult,
   GoogleAuthProvider,
   onAuthStateChanged,
   signInWithCredential,
@@ -10,6 +14,26 @@ import {
 } from 'firebase/auth';
 import { auth, USE_EMULATORS } from './app';
 
+const NATIVE_AUTH_URL = 'https://micenae-ef391.web.app/?native-auth=1';
+
+// Listen for the deep-link callback `com.micenae.app://auth#id_token=...` inside the native Android shell.
+if (Capacitor.isNativePlatform()) {
+  CapApp.addListener('appUrlOpen', async ({ url }) => {
+    if (!url.startsWith('com.micenae.app://auth')) return;
+    await Browser.close().catch(() => {});
+    const hash = url.split('#')[1] ?? '';
+    const params = new URLSearchParams(hash);
+    const idToken = params.get('id_token');
+    if (idToken) {
+      try {
+        await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+      } catch (e) {
+        console.error('Native Google sign-in failed:', e);
+      }
+    }
+  });
+}
+
 /** undefined = still checking, null = signed out */
 export function useAuthUser(): User | null | undefined {
   const [user, setUser] = useState<User | null | undefined>(auth.currentUser ?? undefined);
@@ -18,6 +42,13 @@ export function useAuthUser(): User | null | undefined {
 }
 
 export async function signInWithGoogle(): Promise<void> {
+  // On native Android (Capacitor), open Chrome Custom Tabs so Google OAuth works
+  // outside the WebView and returns an ID token via the `com.micenae.app://auth` deep link.
+  if (Capacitor.isNativePlatform()) {
+    await Browser.open({ url: NATIVE_AUTH_URL });
+    return;
+  }
+
   const provider = new GoogleAuthProvider();
   provider.setCustomParameters({ prompt: 'select_account' });
   try {
@@ -32,6 +63,23 @@ export async function signInWithGoogle(): Promise<void> {
     if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return;
     throw e;
   }
+}
+
+/**
+ * Used by the hosted `?native-auth=1` bridge page inside Chrome Custom Tabs:
+ * signs in with Google on the authorized web domain and returns the Google OAuth `idToken`.
+ */
+export async function signInForNativeBridge(): Promise<string | null> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  const result = await signInWithPopup(auth, provider);
+  return GoogleAuthProvider.credentialFromResult(result)?.idToken ?? null;
+}
+
+export async function checkRedirectTokenForNativeBridge(): Promise<string | null> {
+  const result = await getRedirectResult(auth);
+  if (!result) return null;
+  return GoogleAuthProvider.credentialFromResult(result)?.idToken ?? null;
 }
 
 export const signOut = () => fbSignOut(auth);

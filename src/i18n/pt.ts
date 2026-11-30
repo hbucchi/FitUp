@@ -1207,4 +1207,9 @@ export const PT: Record<string, string> = {
   'e.g. Creatine, Pitavastatin, Vitamin D…': 'ex.: Creatina, Pitavastatina, Vitamina D…',
   'Daily reminder time (optional)': 'Horário do lembrete diário (opcional)',
   'Reminder time for {name}': 'Horário do lembrete para {name}',
+  'Could not complete Google sign-in. Please try again.': 'Não foi possível concluir o login com o Google. Tente novamente.',
+  'Sign in to Micenae': 'Entrar no Micenae',
+  'Signed in! Returning you to the Micenae app…': 'Conectado! Voltando para o aplicativo Micenae…',
+  'Tap below to sign in with Google and return to the Android app.': 'Toque abaixo para entrar com o Google e voltar para o app Android.',
+  'Return to Micenae': 'Voltar para o Micenae',
 };

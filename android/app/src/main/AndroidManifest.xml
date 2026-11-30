@@ -27,6 +27,14 @@
                 <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
             </intent-filter>
 
+            <!-- Deep link callback for native Google Sign-In -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.micenae.app" android:host="auth" />
+            </intent-filter>
+
         </activity>
 
         <!-- Health Connect rationale (Android 14+) -->
