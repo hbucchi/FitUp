@@ -107,8 +107,12 @@ export function TrainForDaySheet({
     [selectedIds, selectedGroups, groupById],
   );
   const ranked = useMemo(
-    () => rankExercisesForGroups(exercises, selectedGroups, selectedIds),
+    () => rankExercisesForGroups(exercises, selectedGroups, selectedIds, (e) => t(e.name)),
     [exercises, selectedGroups, selectedIds],
+  );
+  const topBenefit = useMemo(
+    () => ranked.find((r) => !selectedIds.includes(r.exercise.id))?.benefitScore ?? 0,
+    [ranked, selectedIds],
   );
 
   const toggleExercise = (exerciseId: string) => {
@@ -236,7 +240,7 @@ export function TrainForDaySheet({
       if (!ex) return;
       const totalSec = sets.reduce((sum, s) => sum + (s.workSec ?? 30) + (s.restBeforeSec ?? 0), 0);
       const durationMin = Math.max(1, Math.round(totalSec / 60));
-      const { kcal, netKcal } = estimateActivity({ exercise: ex, minutes: durationMin, weightKg: weightKgUser });
+      const { kcal, netKcal } = estimateActivity({ exercise: ex, minutes: durationMin, weightKg: weightKgUser, sets });
       const entry: TrainingEntry = {
         id: uid(),
         date,
@@ -287,33 +291,40 @@ export function TrainForDaySheet({
               <span
                 className="badge num"
                 style={
-                  coverage.allPrimary
+                  coverage.allHigh
                     ? { color: 'var(--good)', borderColor: 'var(--good)' }
                     : coverage.complete
                       ? { color: 'var(--sea)', borderColor: 'var(--sea)' }
                       : undefined
                 }
               >
-                {coverage.allPrimary
-                  ? t('All {n}/{n} primary ✓', { n: coverage.totalCount })
-                  : t('{a}/{b} covered', { a: coverage.coveredCount, b: coverage.totalCount })}
+                {coverage.allHigh
+                  ? t('All {n}/{n} high ✓', { n: coverage.totalCount })
+                  : t('{a}/{b} high · {c}/{b} hit', { a: coverage.highCount, b: coverage.totalCount, c: coverage.coveredCount })}
               </span>
             </div>
             <div className="chips" style={{ gap: 6 }}>
-              {coverage.parts.map(({ part, status }) => {
-                const icon = status === 'primary' ? '✓' : status === 'secondary' ? '◐' : '○';
+              {coverage.parts.map(({ part, level }) => {
+                const icon = level === 'high' ? '●' : level === 'medium' ? '◐' : level === 'low' ? '◔' : '○';
                 const style =
-                  status === 'primary'
+                  level === 'high'
                     ? { borderColor: 'var(--good)', color: 'var(--good)', background: 'color-mix(in srgb, var(--good) 12%, transparent)', fontWeight: 600 }
-                    : status === 'secondary'
+                    : level === 'medium'
                       ? { borderColor: 'var(--accent)', color: 'var(--accent)', background: 'color-mix(in srgb, var(--accent) 10%, transparent)' }
-                      : { opacity: 0.72 };
+                      : level === 'low'
+                        ? { borderColor: 'var(--line)', color: 'var(--ink-2)', opacity: 0.9 }
+                        : { opacity: 0.6 };
                 return (
                   <span key={part.id} className="chip" style={{ padding: '4px 9px', fontSize: 12, cursor: 'default', ...style }}>
                     {icon} {t(part.label)}
                   </span>
                 );
               })}
+            </div>
+            <div className="tiny muted" style={{ marginTop: 8 }}>
+              {coverage.allHigh
+                ? t('Every muscle part is hit at high intensity!')
+                : t('● High · ◐ Med · ◔ Low · ○ None')}
             </div>
           </div>
 
@@ -373,15 +384,16 @@ export function TrainForDaySheet({
             </div>
           </div>
 
-          {/* Exercise Picker */}
+          {/* Exercise Picker (most beneficial first, alphabetical on ties) */}
           <div>
             <div className="row between" style={{ marginBottom: 6 }}>
-              <div className="eyebrow">{t('Exercises for selected muscles')}</div>
+              <div className="eyebrow">{t('Exercises (most beneficial first)')}</div>
               <span className="tiny muted num">{t('{n} selected', { n: picked.length })}</span>
             </div>
             <ul className="list" style={{ borderTop: '1px solid var(--line)' }}>
-              {ranked.map(({ exercise, primaryHits, fillsMissing }) => {
+              {ranked.map(({ exercise, highHits, mediumHits, lowHits, benefitScore }) => {
                 const sel = picked.find((p) => p.exerciseId === exercise.id);
+                const isBest = !sel && benefitScore > 0 && benefitScore === topBenefit;
                 return (
                   <li key={exercise.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
                     <div className="row between" style={{ gap: 10, alignItems: 'flex-start' }}>
@@ -395,13 +407,29 @@ export function TrainForDaySheet({
                           <span style={{ fontWeight: 600, color: sel ? 'var(--accent)' : 'var(--ink)' }}>
                             {sel ? '✓ ' : ''}{t(exercise.name)}
                           </span>
-                          {!sel && fillsMissing.length > 0 && (
-                            <span className="badge sea" style={{ fontSize: 10.5, padding: '1px 6px' }}>{t('Fills missing')}</span>
+                          {isBest && (
+                            <span className="badge sea" style={{ fontSize: 10.5, padding: '1px 6px' }}>{t('Best next')}</span>
                           )}
                         </div>
-                        <div className="tiny muted">
+                        <div className="tiny muted" style={{ lineHeight: 1.5 }}>
                           {exercise.equipment ? `${t(exercise.equipment)} · ` : ''}
-                          {primaryHits.map((p) => t(p.label)).join(', ')}
+                          {highHits.length > 0 && (
+                            <span style={{ color: 'var(--good)', fontWeight: 600 }}>
+                              ● {t('High')}: {highHits.map((p) => t(p.label)).join(', ')}
+                            </span>
+                          )}
+                          {highHits.length > 0 && (mediumHits.length > 0 || lowHits.length > 0) && ' · '}
+                          {mediumHits.length > 0 && (
+                            <span style={{ color: 'var(--accent)' }}>
+                              ◐ {t('Med')}: {mediumHits.map((p) => t(p.label)).join(', ')}
+                            </span>
+                          )}
+                          {mediumHits.length > 0 && lowHits.length > 0 && ' · '}
+                          {lowHits.length > 0 && (
+                            <span>
+                              ◔ {t('Low')}: {lowHits.map((p) => t(p.label)).join(', ')}
+                            </span>
+                          )}
                         </div>
                       </button>
                       {sel ? (

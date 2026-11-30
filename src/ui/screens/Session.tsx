@@ -194,7 +194,7 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
       const performed = (sets[e.exerciseId] ?? []).filter((s) => s.reps > 0);
       if (!performed.length) continue;
       const minutes = Math.max(1, Math.round((performed.length * (e.restSec + 45)) / 60));
-      const est = estimateActivity({ exercise: ex, minutes, weightKg });
+      const est = estimateActivity({ exercise: ex, minutes, weightKg, sets: performed });
       addTraining({
         id: uid(), date, time, exerciseId: e.exerciseId, exerciseName: e.name, kind: 'strength', durationMin: minutes,
         sets: performed, kcal: est.kcal, netKcal: est.netKcal, sRpe, planSessionId: session.id,

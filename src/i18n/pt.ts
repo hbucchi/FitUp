@@ -1166,4 +1166,12 @@ export const PT: Record<string, string> = {
   'Training complete': 'Treino concluído',
   'Volume': 'Volume',
   'work {t}': 'execução {t}',
+  'All {n}/{n} high ✓': 'Todos os {n}/{n} em alta ✓',
+  '{a}/{b} high · {c}/{b} hit': '{a}/{b} alta · {c}/{b} atingidos',
+  'Every muscle part is hit at high intensity!': 'Todas as porções musculares estão em alta intensidade!',
+  '● High · ◐ Med · ◔ Low · ○ None': '● Alta · ◐ Média · ◔ Baixa · ○ Nenhuma',
+  'Exercises (most beneficial first)': 'Exercícios (mais benéficos primeiro)',
+  'Best next': 'Melhor próximo',
+  'Med': 'Média',
+  'Velocity (optional)': 'Velocidade (opcional)',
 };

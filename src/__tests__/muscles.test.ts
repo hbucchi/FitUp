@@ -8,7 +8,7 @@ import {
   rankExercisesForGroups,
 } from '../domain/muscles';
 
-describe('muscle x exercise matrix', () => {
+describe('muscle x exercise matrix (3-tier intensity + benefit ranking)', () => {
   test('every strength exercise in SEED_EXERCISES is mapped in EXERCISE_MUSCLE_MATRIX', () => {
     const missing = SEED_EXERCISES
       .filter((e) => e.kind === 'strength')
@@ -17,36 +17,42 @@ describe('muscle x exercise matrix', () => {
     expect(missing).toEqual([]);
   });
 
-  test('every muscle group can reach 100% primary coverage using SEED_EXERCISES', () => {
+  test('every muscle group can reach 100% high-intensity coverage using SEED_EXERCISES', () => {
     const allStrengthIds = SEED_EXERCISES.filter((e) => e.kind === 'strength').map((e) => e.id);
     for (const g of MUSCLE_GROUPS) {
       const cov = coverageForExercises(allStrengthIds, [g.id]);
-      expect(cov.allPrimary, `${g.id} missing primary parts: ${cov.parts.filter((p) => p.status !== 'primary').map((p) => p.part.id).join(', ')}`).toBe(true);
+      expect(
+        cov.allHigh,
+        `${g.id} missing high-intensity parts: ${cov.parts.filter((p) => p.level !== 'high').map((p) => p.part.id).join(', ')}`,
+      ).toBe(true);
     }
   });
 
-  test('biceps checklist tracks long head, short head, and brachialis and ranks missing-part fillers first', () => {
-    const cov0 = coverageForExercises([], ['biceps']);
-    expect(cov0.totalCount).toBe(3);
-    expect(cov0.coveredCount).toBe(0);
+  test('after selecting Hammer curl (rosca martelo), complementary biceps curls rank above low-benefit ones and ties sort alphabetically', () => {
+    // Hammer curl: brachialis = high, biceps_long = medium, biceps_short = low
+    const cov1 = coverageForExercises(['ex:curl-hammer'], ['biceps']);
+    expect(cov1.parts.find((p) => p.part.id === 'brachialis')?.level).toBe('high');
+    expect(cov1.parts.find((p) => p.part.id === 'biceps_long')?.level).toBe('medium');
+    expect(cov1.parts.find((p) => p.part.id === 'biceps_short')?.level).toBe('low');
 
-    // Selecting incline curl covers long & short head as primary, brachialis as secondary
-    const cov1 = coverageForExercises(['ex:incline-curl'], ['biceps']);
-    expect(cov1.primaryCount).toBe(2);
-    expect(cov1.parts.find((p) => p.part.id === 'brachialis')?.status).toBe('secondary');
+    // Rank remaining biceps exercises
+    const ranked = rankExercisesForGroups(SEED_EXERCISES, ['biceps'], ['ex:curl-hammer']);
+    const unselected = ranked.filter((r) => r.exercise.id !== 'ex:curl-hammer');
 
-    // Ranking should suggest hammer curl / preacher curl (which hit brachialis as primary)
-    const ranked = rankExercisesForGroups(SEED_EXERCISES, ['biceps'], ['ex:incline-curl']);
-    const nextSuggested = ranked.find((r) => r.exercise.id !== 'ex:incline-curl')!;
-    expect(nextSuggested.primaryHits.some((p) => p.id === 'brachialis')).toBe(true);
+    // Barbell curl & Cable curl both upgrade biceps_short (low->high) AND biceps_long (medium->high),
+    // tying for highest benefitScore — and must be sorted alphabetically ('Barbell curl' before 'Cable curl').
+    expect(unselected[0].exercise.id).toBe('ex:curl-bb');
+    expect(unselected[1].exercise.id).toBe('ex:cable-curl');
+    expect(unselected[0].benefitScore).toBe(unselected[1].benefitScore);
+    expect(unselected[0].benefitScore).toBeGreaterThan(unselected[2].benefitScore);
 
-    // Adding hammer curl hits all 3 biceps parts as primary
-    const cov2 = coverageForExercises(['ex:incline-curl', 'ex:curl-hammer'], ['biceps']);
-    expect(cov2.allPrimary).toBe(true);
+    // Adding Barbell curl after Hammer curl achieves 100% high intensity across all 3 biceps parts
+    const cov2 = coverageForExercises(['ex:curl-hammer', 'ex:curl-bb'], ['biceps']);
+    expect(cov2.allHigh).toBe(true);
     expect(cov2.complete).toBe(true);
   });
 
-  test('hypertrophy programs cover all parts of major muscle groups each week (including all biceps & triceps heads)', () => {
+  test('hypertrophy programs cover all parts of major muscle groups each week', () => {
     for (const id of ['upper-lower', 'ppl', 'lean-out']) {
       const p = PROGRAMS.find((x) => x.id === id)!;
       const { sessions } = generatePlan(p, {
@@ -57,13 +63,15 @@ describe('muscle x exercise matrix', () => {
       });
       const week1Ids = sessions.filter((s) => s.week === 1).flatMap((s) => s.exercises.map((e) => e.exerciseId));
 
-      // Biceps: all 3 parts (long head, short head, brachialis) hit as primary every week
+      // Biceps: all 3 parts hit (brachialis high + long high + short medium/high)
       const bicepsCov = coverageForExercises(week1Ids, ['biceps']);
-      expect(bicepsCov.allPrimary, `${id} biceps week 1`).toBe(true);
+      expect(bicepsCov.complete, `${id} biceps week 1`).toBe(true);
+      expect(bicepsCov.parts.find((x) => x.part.id === 'brachialis')?.level).toBe('high');
+      expect(bicepsCov.parts.find((x) => x.part.id === 'biceps_long')?.level).toBe('high');
 
-      // Triceps: all 3 heads (long, lateral, medial) hit as primary every week
+      // Triceps: all 3 heads hit at high intensity
       const tricepsCov = coverageForExercises(week1Ids, ['triceps']);
-      expect(tricepsCov.allPrimary, `${id} triceps week 1`).toBe(true);
+      expect(tricepsCov.allHigh, `${id} triceps week 1`).toBe(true);
 
       // Chest, Back, Shoulders, Quads, Hamstrings, Glutes, Core: 100% covered every week
       for (const grp of ['chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes', 'core'] as const) {
@@ -71,10 +79,10 @@ describe('muscle x exercise matrix', () => {
         expect(cov.complete, `${id} ${grp} missing: ${cov.missing.map((x) => x.id).join(', ')}`).toBe(true);
       }
 
-      // Calves: both gastrocnemius & soleus hit as primary every week
+      // Calves: both gastrocnemius & soleus hit at high intensity every week
       const calfCov = coverageForExercises(week1Ids, ['calves']);
-      expect(calfCov.parts.find((x) => x.part.id === 'gastrocnemius')?.status).toBe('primary');
-      expect(calfCov.parts.find((x) => x.part.id === 'soleus')?.status).toBe('primary');
+      expect(calfCov.parts.find((x) => x.part.id === 'gastrocnemius')?.level).toBe('high');
+      expect(calfCov.parts.find((x) => x.part.id === 'soleus')?.level).toBe('high');
     }
   });
 });

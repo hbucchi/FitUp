@@ -82,6 +82,7 @@ export function TrainingLogSheet({ date, exercise: ex0, entry, onClose, onBack }
   const [sets, setSets] = useState<StrengthSet[]>(entry?.sets ?? last?.sets ?? [{ reps: 10, weightKg: 0 }, { reps: 10, weightKg: 0 }, { reps: 10, weightKg: 0 }]);
   const [duration, setDuration] = useState<number | ''>(entry?.durationMin ?? (exercise.kind === 'aerobic' ? 30 : ''));
   const [distance, setDistance] = useState<number | ''>(entry?.distanceKm ?? '');
+  const [speed, setSpeed] = useState<number | ''>('');
   const [intensity, setIntensity] = useState<Intensity>('moderate');
   const [sRpe, setSRpe] = useState<number | undefined>(entry?.sRpe);
   const [hrZone, setHrZone] = useState<1 | 2 | 3 | 4 | 5 | undefined>(entry?.hrZone);
@@ -89,20 +90,26 @@ export function TrainingLogSheet({ date, exercise: ex0, entry, onClose, onBack }
   const [notes, setNotes] = useState(entry?.notes ?? '');
 
   const minutes = exercise.kind === 'strength' ? (duration === '' ? Math.round(sets.length * MINUTES_PER_SET) : Number(duration)) : Number(duration) || 0;
+  const derivedDistance = distance !== '' ? Number(distance) : (speed !== '' && Number(speed) > 0 && minutes > 0 ? Math.round(((Number(speed) * minutes) / 60) * 100) / 100 : undefined);
   const est = estimateActivity({
-    exercise, minutes, weightKg: profile.weightKg, intensity,
+    exercise,
+    minutes,
+    weightKg: profile.weightKg,
+    intensity,
     distanceKm: distance === '' ? undefined : Number(distance),
+    speedKmh: speed === '' ? undefined : Number(speed),
+    sets: exercise.kind === 'strength' ? sets.filter((s) => s.reps > 0) : undefined,
   });
   const kcal = est.kcal;
-  const paceBased = !!est.speedKmh && /equation|cycling at/.test(est.method);
-  const paceMinPerKm = distance !== '' && Number(distance) > 0 && minutes > 0 ? minutes / Number(distance) : undefined;
+  const paceBased = !!est.speedKmh && /equation|cycling at|swimming at|rowing at/.test(est.method);
+  const paceMinPerKm = derivedDistance != null && derivedDistance > 0 && minutes > 0 ? minutes / derivedDistance : undefined;
   const paceStr = paceMinPerKm != null ? `${Math.floor(paceMinPerKm)}:${String(Math.round((paceMinPerKm % 1) * 60)).padStart(2, '0')} /km` : undefined;
   const setAt = (i: number, patch: Partial<StrengthSet>) => setSets((s) => s.map((x, j) => (j === i ? { ...x, ...patch } : x)));
 
   const submit = () => {
     const tr: TrainingEntry = {
       id: entry?.id ?? uid(), date: entry?.date ?? date, time, exerciseId: exercise.id, exerciseName: exercise.name, kind: exercise.kind,
-      durationMin: minutes, distanceKm: distance === '' ? undefined : Number(distance),
+      durationMin: minutes, distanceKm: derivedDistance,
       sets: exercise.kind === 'strength' ? sets.filter((s) => s.reps > 0) : undefined, kcal, netKcal: est.netKcal,
       ...(sRpe != null && { sRpe }),
       ...(exercise.kind === 'aerobic' && hrZone != null && { hrZone }),
@@ -162,6 +169,9 @@ export function TrainingLogSheet({ date, exercise: ex0, entry, onClose, onBack }
               <NumberField label={t('Duration')} suffix="min" value={duration} onChange={setDuration} />
               {exercise.distance && <NumberField label={t('Distance (optional)')} suffix="km" value={distance} onChange={setDistance} />}
             </div>
+            {exercise.distance && (
+              <NumberField label={t('Velocity (optional)')} suffix="km/h" value={speed} onChange={setSpeed} placeholder={est.speedKmh ? est.speedKmh.toFixed(1) : undefined} />
+            )}
             {!paceBased && (
             <div className="field">
               <span>{t('Intensity')}</span>
