@@ -265,6 +265,12 @@ export interface StrengthSet {
   weightKg: number;
   /** Repetitions in reserve (0 = failure, 1–5 = reps left in tank). */
   rir?: number;
+  /** Time spent executing this set, in seconds. */
+  workSec?: number;
+  /** Time spent resting immediately before this set, in seconds. */
+  restBeforeSec?: number;
+  /** True for the first set of the first exercise (started fully rested). */
+  fullyRested?: boolean;
 }
 
 export interface TrainingEntry {

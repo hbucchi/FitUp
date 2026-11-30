@@ -11,6 +11,7 @@ import { IconPlus } from '../components/Icons';
 import { AreaLineChart, BarTrendChart, shortDateLabel, Sparkline } from '../components/Charts';
 import { CustomExerciseForm, ExerciseList, TrainingLogSheet, useExercises } from './TrainingLog';
 import { CustomWorkoutSheet } from './CustomWorkoutSheet';
+import { TrainForDaySheet } from './TrainForDaySheet';
 import { describeTraining } from './Diary';
 import { SessionSheet, shortPrescription } from './Session';
 import { estimateMinutes } from '../../domain/programs';
@@ -72,6 +73,7 @@ export function Training() {
   const [creating, setCreating] = useState(false);
   const [trialOpen, setTrialOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
+  const [trainForDayOpen, setTrainForDayOpen] = useState(false);
   const [openSession, setOpenSession] = useState<string | null>(null);
   const [selectedLift, setSelectedLift] = useState<string | null>(null);
   const [weeklyMetric, setWeeklyMetric] = useState<'hardSets' | 'minutes' | 'kcal' | 'sessions'>('minutes');
@@ -121,9 +123,13 @@ export function Training() {
 
   return (
     <>
-      <div className="row between" style={{ marginBottom: 14, gap: 8 }}>
-        <h1 className="h-display">{t('Training')}</h1>
-        <button className="btn primary" style={{ padding: '8px 12px', fontSize: 13 }} onClick={() => setCustomOpen(true)}>
+      <h1 className="h-display" style={{ marginBottom: 12 }}>{t('Training')}</h1>
+
+      <div className="grid2" style={{ marginBottom: 14 }}>
+        <button className="btn primary" onClick={() => setTrainForDayOpen(true)}>
+          {t('Train for the day')}
+        </button>
+        <button className="btn" onClick={() => setCustomOpen(true)}>
           <IconPlus width={15} height={15} /> {t('Custom workout')}
         </button>
       </div>
@@ -353,6 +359,7 @@ export function Training() {
       <ExerciseList kind={kind} setKind={setKind} onPick={setPicked} />
 
       {openSession && <SessionSheet sessionId={openSession} onClose={() => setOpenSession(null)} />}
+      {trainForDayOpen && <TrainForDaySheet date={today} onClose={() => setTrainForDayOpen(false)} />}
       {customOpen && (
         <CustomWorkoutSheet
           date={today}
