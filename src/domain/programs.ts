@@ -50,7 +50,7 @@ export const SLOTS = {
   vPress: slot(['ex:ohp', 'ex:db-press', 'ex:machine-shoulder'], 'compound', ['shoulders'], ['triceps']),
   lateral: slot(['ex:lateral', 'ex:cable-lateral', 'ex:machine-lateral'], 'isolation', ['shoulders']),
   rearDelt: slot(['ex:rear-delt', 'ex:face-pull', 'ex:reverse-pec-deck'], 'isolation', ['rearDelts']),
-  biceps: slot(['ex:incline-curl', 'ex:curl-bb', 'ex:curl-hammer', 'ex:preacher-curl', 'ex:cable-curl'], 'isolation', ['biceps']),
+  biceps: slot(['ex:incline-curl', 'ex:curl-hammer', 'ex:preacher-curl', 'ex:curl-bb', 'ex:cable-curl'], 'isolation', ['biceps']),
   triceps: slot(['ex:overhead-ext', 'ex:pushdown', 'ex:skullcrusher'], 'isolation', ['triceps']),
   abs: slot(['ex:cable-crunch', 'ex:hlr', 'ex:ab-wheel'], 'isolation', ['abs']),
   cardio: slot(['ex:cycle-stationary', 'ex:walk-incline', 'ex:row'], 'cardio'),

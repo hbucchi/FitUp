@@ -1,0 +1,324 @@
+import { useMemo, useState } from 'react';
+import type { PlannedExercise, PlannedSession } from '../../domain/types';
+import {
+  coverageForExercises,
+  MUSCLE_GROUPS,
+  rankExercisesForGroups,
+  type MuscleGroupId,
+} from '../../domain/muscles';
+import { todayISO } from '../../domain/dates';
+import { uid, useStore } from '../../data/store';
+import { Sheet } from '../components/Sheet';
+import { useExercises } from './TrainingLog';
+import { t } from '../../i18n';
+
+interface PickedItem {
+  exerciseId: string;
+  sets: number;
+}
+
+export function CustomWorkoutSheet({
+  date = todayISO(),
+  onClose,
+  onStart,
+}: {
+  date?: string;
+  onClose: () => void;
+  onStart: (sessionId: string) => void;
+}) {
+  const exercises = useExercises();
+  const addPlannedSession = useStore((s) => s.addPlannedSession);
+  const [selectedGroups, setSelectedGroups] = useState<MuscleGroupId[]>(['biceps']);
+  const [picked, setPicked] = useState<PickedItem[]>([]);
+  const [title, setTitle] = useState('');
+
+  const toggleGroup = (g: MuscleGroupId) => {
+    setSelectedGroups((prev) =>
+      prev.includes(g) ? (prev.length > 1 ? prev.filter((x) => x !== g) : prev) : [...prev, g],
+    );
+  };
+
+  const selectedIds = useMemo(() => picked.map((p) => p.exerciseId), [picked]);
+  const groupById = useMemo(() => new Map(exercises.map((e) => [e.id, e.group])), [exercises]);
+
+  const coverage = useMemo(
+    () => coverageForExercises(selectedIds, selectedGroups, groupById),
+    [selectedIds, selectedGroups, groupById],
+  );
+
+  const ranked = useMemo(
+    () => rankExercisesForGroups(exercises, selectedGroups, selectedIds),
+    [exercises, selectedGroups, selectedIds],
+  );
+
+  const toggleExercise = (exerciseId: string) => {
+    setPicked((prev) =>
+      prev.some((p) => p.exerciseId === exerciseId)
+        ? prev.filter((p) => p.exerciseId !== exerciseId)
+        : [...prev, { exerciseId, sets: 3 }],
+    );
+  };
+
+  const adjustSets = (exerciseId: string, delta: number) => {
+    setPicked((prev) =>
+      prev.map((p) => (p.exerciseId === exerciseId ? { ...p, sets: Math.max(1, Math.min(8, p.sets + delta)) } : p)),
+    );
+  };
+
+  const defaultTitle = useMemo(() => {
+    const names = selectedGroups
+      .map((id) => t(MUSCLE_GROUPS.find((g) => g.id === id)?.label ?? id))
+      .join(' + ');
+    return `${t('Custom')} · ${names}`;
+  }, [selectedGroups]);
+
+  const saveAndStart = () => {
+    if (!picked.length) return;
+    const byId = new Map(exercises.map((e) => [e.id, e]));
+    const plannedExercises: PlannedExercise[] = picked.flatMap((p) => {
+      const ex = byId.get(p.exerciseId);
+      if (!ex) return [];
+      const item: PlannedExercise = {
+        exerciseId: ex.id,
+        name: ex.name,
+        kind: 'compound',
+        sets: p.sets,
+        repsMin: 8,
+        repsMax: 12,
+        rir: 2,
+        restSec: 90,
+      };
+      return [item];
+    });
+
+    const session: PlannedSession = {
+      id: `custom-${uid()}`,
+      planId: 'custom',
+      date,
+      week: 1,
+      order: 0,
+      title: title.trim() || defaultTitle,
+      focus: 'moderate',
+      phase: 'accumulation',
+      exercises: plannedExercises,
+      status: 'planned',
+    };
+    addPlannedSession(session);
+    onStart(session.id);
+  };
+
+  return (
+    <Sheet
+      title={t('Custom workout')}
+      onClose={onClose}
+      footer={
+        <button className="btn primary block" disabled={!picked.length} onClick={saveAndStart}>
+          {picked.length
+            ? t('Start workout ({n} exercises)', { n: picked.length })
+            : t('Select exercises to start')}
+        </button>
+      }
+    >
+      <div className="stack">
+        {/* Sticky Muscle Coverage Checklist at the top */}
+        <div
+          style={{
+            position: 'sticky',
+            top: 0,
+            zIndex: 2,
+            background: 'var(--surface)',
+            border: '1px solid var(--line)',
+            borderRadius: 'var(--radius)',
+            padding: '12px 14px',
+            boxShadow: 'var(--shadow)',
+          }}
+        >
+          <div className="row between" style={{ marginBottom: 8, gap: 8 }}>
+            <div className="eyebrow">{t('Muscle coverage checklist')}</div>
+            <span
+              className="badge num"
+              style={
+                coverage.allPrimary
+                  ? { color: 'var(--good)', borderColor: 'var(--good)' }
+                  : coverage.complete
+                    ? { color: 'var(--sea)', borderColor: 'var(--sea)' }
+                    : undefined
+              }
+            >
+              {coverage.allPrimary
+                ? t('All {n}/{n} primary ✓', { n: coverage.totalCount })
+                : t('{a}/{b} covered', { a: coverage.coveredCount, b: coverage.totalCount })}
+            </span>
+          </div>
+
+          <div className="chips" style={{ gap: 6 }}>
+            {coverage.parts.map(({ part, status }) => {
+              const icon = status === 'primary' ? '✓' : status === 'secondary' ? '◐' : '○';
+              const style =
+                status === 'primary'
+                  ? {
+                      borderColor: 'var(--good)',
+                      color: 'var(--good)',
+                      background: 'color-mix(in srgb, var(--good) 12%, transparent)',
+                      fontWeight: 600,
+                    }
+                  : status === 'secondary'
+                    ? {
+                        borderColor: 'var(--accent)',
+                        color: 'var(--accent)',
+                        background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
+                      }
+                    : { opacity: 0.72 };
+              return (
+                <span
+                  key={part.id}
+                  className="chip"
+                  style={{ padding: '4px 9px', fontSize: 12, cursor: 'default', ...style }}
+                >
+                  {icon} {t(part.label)}
+                </span>
+              );
+            })}
+          </div>
+
+          <div className="tiny muted" style={{ marginTop: 8 }}>
+            {coverage.allPrimary
+              ? t('Every muscle part is directly targeted!')
+              : coverage.complete
+                ? t('All parts covered (✓ primary · ◐ secondary).')
+                : t('✓ primary · ◐ secondary · ○ not covered yet')}
+          </div>
+        </div>
+
+        {/* Target Muscle Group Selector */}
+        <div>
+          <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Target muscle groups')}</div>
+          <div className="chips">
+            {MUSCLE_GROUPS.map((g) => (
+              <button
+                key={g.id}
+                type="button"
+                className="chip"
+                aria-pressed={selectedGroups.includes(g.id)}
+                onClick={() => toggleGroup(g.id)}
+              >
+                {t(g.label)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Optional Workout Title */}
+        <label className="field">
+          {t('Workout name (optional)')}
+          <input
+            className="input"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder={defaultTitle}
+          />
+        </label>
+
+        {/* Ranked Exercise List */}
+        <div>
+          <div className="row between" style={{ marginBottom: 6 }}>
+            <div className="eyebrow">{t('Exercises for selected muscles')}</div>
+            <span className="tiny muted num">{t('{n} selected', { n: picked.length })}</span>
+          </div>
+          <ul className="list" style={{ borderTop: '1px solid var(--line)' }}>
+            {ranked.map(({ exercise, primaryHits, secondaryHits, fillsMissing }) => {
+              const sel = picked.find((p) => p.exerciseId === exercise.id);
+              return (
+                <li
+                  key={exercise.id}
+                  style={{
+                    padding: '10px 0',
+                    borderBottom: '1px solid var(--line)',
+                  }}
+                >
+                  <div className="row between" style={{ gap: 10, alignItems: 'flex-start' }}>
+                    <button
+                      type="button"
+                      className="btn ghost"
+                      style={{
+                        flex: 1,
+                        padding: 0,
+                        minHeight: 0,
+                        justifyContent: 'flex-start',
+                        textAlign: 'left',
+                        flexDirection: 'column',
+                        alignItems: 'flex-start',
+                        gap: 3,
+                      }}
+                      onClick={() => toggleExercise(exercise.id)}
+                    >
+                      <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+                        <span style={{ fontWeight: 600, color: sel ? 'var(--accent)' : 'var(--ink)' }}>
+                          {sel ? '✓ ' : ''}{t(exercise.name)}
+                        </span>
+                        {!sel && fillsMissing.length > 0 && (
+                          <span className="badge sea" style={{ fontSize: 10.5, padding: '1px 6px' }}>
+                            {t('Fills missing')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="tiny muted">
+                        {exercise.equipment ? `${t(exercise.equipment)} · ` : ''}
+                        {primaryHits.length > 0 && (
+                          <span style={{ color: 'var(--ink-2)' }}>
+                            {primaryHits.map((p) => t(p.label)).join(', ')}
+                          </span>
+                        )}
+                        {primaryHits.length > 0 && secondaryHits.length > 0 && ' · '}
+                        {secondaryHits.length > 0 && (
+                          <span>
+                            ({secondaryHits.map((p) => t(p.label)).join(', ')})
+                          </span>
+                        )}
+                      </div>
+                    </button>
+
+                    {sel ? (
+                      <div className="row" style={{ gap: 4, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          className="chip"
+                          style={{ padding: '3px 8px', fontSize: 12 }}
+                          onClick={() => adjustSets(exercise.id, -1)}
+                          aria-label={t('Fewer sets')}
+                        >
+                          −
+                        </button>
+                        <span className="tiny num" style={{ minWidth: 42, textAlign: 'center', fontWeight: 600 }}>
+                          {sel.sets} {t('sets')}
+                        </span>
+                        <button
+                          type="button"
+                          className="chip"
+                          style={{ padding: '3px 8px', fontSize: 12 }}
+                          onClick={() => adjustSets(exercise.id, 1)}
+                          aria-label={t('More sets')}
+                        >
+                          +
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        className="chip"
+                        style={{ padding: '4px 10px', fontSize: 12, flexShrink: 0 }}
+                        onClick={() => toggleExercise(exercise.id)}
+                      >
+                        + {t('Add')}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+    </Sheet>
+  );
+}

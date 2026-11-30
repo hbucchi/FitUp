@@ -1,0 +1,405 @@
+import type { Exercise } from './types';
+
+export type MuscleGroupId =
+  | 'chest'
+  | 'back'
+  | 'shoulders'
+  | 'biceps'
+  | 'triceps'
+  | 'forearms'
+  | 'quads'
+  | 'hamstrings'
+  | 'glutes'
+  | 'calves'
+  | 'adductors'
+  | 'core';
+
+export type MusclePartId =
+  // Chest
+  | 'pec_upper'
+  | 'pec_mid'
+  | 'pec_lower'
+  // Back
+  | 'lat_upper'
+  | 'lat_lower'
+  | 'trap_upper'
+  | 'trap_mid_rhomboids'
+  | 'erectors'
+  // Shoulders
+  | 'delt_front'
+  | 'delt_side'
+  | 'delt_rear'
+  | 'rotator_cuff'
+  // Biceps
+  | 'biceps_long'
+  | 'biceps_short'
+  | 'brachialis'
+  // Triceps
+  | 'triceps_long'
+  | 'triceps_lateral'
+  | 'triceps_medial'
+  // Forearms & Grip
+  | 'brachioradialis'
+  | 'wrist_flexors'
+  | 'wrist_extensors'
+  // Quads
+  | 'rectus_femoris'
+  | 'vastus_lateralis'
+  | 'vastus_medialis'
+  | 'vastus_intermedius'
+  // Hamstrings
+  | 'biceps_femoris_long'
+  | 'biceps_femoris_short'
+  | 'semitendinosus_membranosus'
+  // Glutes
+  | 'glute_max_upper'
+  | 'glute_max_lower'
+  | 'glute_med_min'
+  // Calves & Shins
+  | 'gastrocnemius'
+  | 'soleus'
+  | 'tibialis_anterior'
+  // Adductors
+  | 'adductor_magnus'
+  | 'adductor_inner'
+  // Core
+  | 'abs_upper'
+  | 'abs_lower'
+  | 'obliques'
+  | 'deep_core';
+
+export interface MusclePart {
+  id: MusclePartId;
+  group: MuscleGroupId;
+  label: string;
+}
+
+export interface MuscleGroupDef {
+  id: MuscleGroupId;
+  label: string;
+}
+
+export const MUSCLE_GROUPS: MuscleGroupDef[] = [
+  { id: 'chest', label: 'Chest' },
+  { id: 'back', label: 'Back' },
+  { id: 'shoulders', label: 'Shoulders' },
+  { id: 'biceps', label: 'Biceps' },
+  { id: 'triceps', label: 'Triceps' },
+  { id: 'forearms', label: 'Forearms' },
+  { id: 'quads', label: 'Quads' },
+  { id: 'hamstrings', label: 'Hamstrings' },
+  { id: 'glutes', label: 'Glutes' },
+  { id: 'calves', label: 'Calves' },
+  { id: 'adductors', label: 'Adductors' },
+  { id: 'core', label: 'Core' },
+];
+
+export const MUSCLE_PARTS: MusclePart[] = [
+  // Chest (3)
+  { id: 'pec_upper', group: 'chest', label: 'Upper chest (clavicular)' },
+  { id: 'pec_mid', group: 'chest', label: 'Mid chest (sternocostal)' },
+  { id: 'pec_lower', group: 'chest', label: 'Lower chest (abdominal)' },
+  // Back (5)
+  { id: 'lat_upper', group: 'back', label: 'Upper lats & teres major' },
+  { id: 'lat_lower', group: 'back', label: 'Lower lats (iliac/lumbar)' },
+  { id: 'trap_upper', group: 'back', label: 'Upper traps' },
+  { id: 'trap_mid_rhomboids', group: 'back', label: 'Mid/lower traps & rhomboids' },
+  { id: 'erectors', group: 'back', label: 'Lower back (erector spinae)' },
+  // Shoulders (4)
+  { id: 'delt_front', group: 'shoulders', label: 'Front delt (anterior)' },
+  { id: 'delt_side', group: 'shoulders', label: 'Side delt (lateral)' },
+  { id: 'delt_rear', group: 'shoulders', label: 'Rear delt (posterior)' },
+  { id: 'rotator_cuff', group: 'shoulders', label: 'Rotator cuff' },
+  // Biceps (3)
+  { id: 'biceps_long', group: 'biceps', label: 'Biceps long head' },
+  { id: 'biceps_short', group: 'biceps', label: 'Biceps short head' },
+  { id: 'brachialis', group: 'biceps', label: 'Brachialis' },
+  // Triceps (3)
+  { id: 'triceps_long', group: 'triceps', label: 'Triceps long head' },
+  { id: 'triceps_lateral', group: 'triceps', label: 'Triceps lateral head' },
+  { id: 'triceps_medial', group: 'triceps', label: 'Triceps medial head' },
+  // Forearms & Grip (3)
+  { id: 'brachioradialis', group: 'forearms', label: 'Brachioradialis' },
+  { id: 'wrist_flexors', group: 'forearms', label: 'Wrist flexors & grip' },
+  { id: 'wrist_extensors', group: 'forearms', label: 'Wrist extensors' },
+  // Quads (4)
+  { id: 'rectus_femoris', group: 'quads', label: 'Rectus femoris' },
+  { id: 'vastus_lateralis', group: 'quads', label: 'Vastus lateralis (outer)' },
+  { id: 'vastus_medialis', group: 'quads', label: 'Vastus medialis (VMO)' },
+  { id: 'vastus_intermedius', group: 'quads', label: 'Vastus intermedius' },
+  // Hamstrings (3)
+  { id: 'biceps_femoris_long', group: 'hamstrings', label: 'Biceps femoris (long head)' },
+  { id: 'biceps_femoris_short', group: 'hamstrings', label: 'Biceps femoris (short head)' },
+  { id: 'semitendinosus_membranosus', group: 'hamstrings', label: 'Inner hamstrings (semi-T/M)' },
+  // Glutes (3)
+  { id: 'glute_max_upper', group: 'glutes', label: 'Upper glute max' },
+  { id: 'glute_max_lower', group: 'glutes', label: 'Lower glute max' },
+  { id: 'glute_med_min', group: 'glutes', label: 'Gluteus medius & minimus' },
+  // Calves & Shins (3)
+  { id: 'gastrocnemius', group: 'calves', label: 'Gastrocnemius' },
+  { id: 'soleus', group: 'calves', label: 'Soleus' },
+  { id: 'tibialis_anterior', group: 'calves', label: 'Tibialis anterior (shin)' },
+  // Adductors (2)
+  { id: 'adductor_magnus', group: 'adductors', label: 'Adductor magnus' },
+  { id: 'adductor_inner', group: 'adductors', label: 'Inner adductors (longus/brevis/gracilis)' },
+  // Core (4)
+  { id: 'abs_upper', group: 'core', label: 'Upper abs' },
+  { id: 'abs_lower', group: 'core', label: 'Lower abs' },
+  { id: 'obliques', group: 'core', label: 'Obliques' },
+  { id: 'deep_core', group: 'core', label: 'Deep core (TVA)' },
+];
+
+export const PART_BY_ID = new Map<MusclePartId, MusclePart>(MUSCLE_PARTS.map((p) => [p.id, p]));
+
+export interface ExerciseMuscles {
+  primary: MusclePartId[];
+  secondary: MusclePartId[];
+}
+
+const m = (primary: MusclePartId[], secondary: MusclePartId[] = []): ExerciseMuscles => ({ primary, secondary });
+
+/**
+ * Muscle × Exercise matrix covering every strength, power, and robustness exercise in SEED_EXERCISES.
+ */
+export const EXERCISE_MUSCLE_MATRIX: Record<string, ExerciseMuscles> = {
+  // ── Chest ────────────────────────────────────────────────
+  'ex:bench': m(['pec_mid', 'pec_lower'], ['pec_upper', 'delt_front', 'triceps_lateral', 'triceps_medial']),
+  'ex:db-bench': m(['pec_mid', 'pec_lower'], ['pec_upper', 'delt_front', 'triceps_lateral', 'triceps_medial', 'rotator_cuff']),
+  'ex:machine-press': m(['pec_mid'], ['pec_upper', 'pec_lower', 'delt_front', 'triceps_lateral', 'triceps_medial']),
+  'ex:incline-db': m(['pec_upper', 'pec_mid'], ['delt_front', 'triceps_lateral', 'triceps_medial']),
+  'ex:incline-bb': m(['pec_upper', 'pec_mid'], ['delt_front', 'triceps_lateral', 'triceps_medial']),
+  'ex:incline-machine': m(['pec_upper', 'pec_mid'], ['delt_front', 'triceps_lateral', 'triceps_medial']),
+  'ex:db-fly': m(['pec_mid', 'pec_upper'], ['delt_front', 'biceps_short']),
+  'ex:pec-deck': m(['pec_mid'], ['pec_upper', 'pec_lower', 'delt_front']),
+  'ex:cable-cross': m(['pec_lower', 'pec_mid'], ['pec_upper', 'delt_front', 'abs_upper']),
+  'ex:pushup': m(['pec_mid', 'pec_lower'], ['pec_upper', 'delt_front', 'triceps_lateral', 'triceps_medial', 'deep_core']),
+  'ex:dip': m(['pec_lower', 'triceps_lateral', 'triceps_medial'], ['pec_mid', 'delt_front', 'triceps_long']),
+
+  // ── Back ─────────────────────────────────────────────────
+  'ex:deadlift': m(['erectors', 'glute_max_lower', 'biceps_femoris_long', 'semitendinosus_membranosus', 'adductor_magnus'], ['trap_upper', 'trap_mid_rhomboids', 'lat_lower', 'vastus_lateralis', 'vastus_medialis', 'wrist_flexors', 'deep_core']),
+  'ex:pullup': m(['lat_upper', 'lat_lower'], ['trap_mid_rhomboids', 'biceps_long', 'biceps_short', 'brachialis', 'brachioradialis', 'wrist_flexors', 'delt_rear']),
+  'ex:chinup': m(['lat_lower', 'lat_upper', 'biceps_short', 'biceps_long'], ['brachialis', 'trap_mid_rhomboids', 'wrist_flexors', 'abs_upper']),
+  'ex:lat-pulldown': m(['lat_upper', 'lat_lower'], ['trap_mid_rhomboids', 'biceps_long', 'biceps_short', 'brachialis', 'wrist_flexors']),
+  'ex:neutral-pulldown': m(['lat_lower', 'lat_upper'], ['brachialis', 'brachioradialis', 'biceps_long', 'trap_mid_rhomboids', 'wrist_flexors']),
+  'ex:row-bb': m(['trap_mid_rhomboids', 'lat_upper', 'lat_lower', 'erectors'], ['trap_upper', 'delt_rear', 'biceps_long', 'brachialis', 'wrist_flexors', 'deep_core']),
+  'ex:row-db': m(['lat_lower', 'lat_upper', 'trap_mid_rhomboids'], ['delt_rear', 'biceps_long', 'brachialis', 'wrist_flexors', 'obliques']),
+  'ex:cable-row': m(['trap_mid_rhomboids', 'lat_lower', 'lat_upper'], ['delt_rear', 'erectors', 'biceps_long', 'brachialis', 'wrist_flexors']),
+  'ex:chest-row': m(['trap_mid_rhomboids', 'lat_upper', 'delt_rear'], ['lat_lower', 'trap_upper', 'biceps_long', 'brachialis', 'wrist_flexors']),
+  'ex:straight-arm-pulldown': m(['lat_lower', 'lat_upper'], ['triceps_long', 'pec_lower', 'abs_upper']),
+  'ex:shrug': m(['trap_upper'], ['trap_mid_rhomboids', 'wrist_flexors']),
+  'ex:back-ext': m(['erectors', 'glute_max_lower'], ['biceps_femoris_long', 'semitendinosus_membranosus']),
+
+  // ── Legs (Quads, Hamstrings, Glutes, Calves, Adductors) ──
+  'ex:squat': m(['vastus_lateralis', 'vastus_medialis', 'vastus_intermedius', 'glute_max_lower', 'adductor_magnus'], ['rectus_femoris', 'glute_max_upper', 'erectors', 'deep_core', 'abs_upper']),
+  'ex:front-squat': m(['vastus_lateralis', 'vastus_medialis', 'vastus_intermedius', 'rectus_femoris'], ['glute_max_lower', 'adductor_magnus', 'erectors', 'trap_mid_rhomboids', 'deep_core']),
+  'ex:hack-squat': m(['vastus_lateralis', 'vastus_medialis', 'vastus_intermedius'], ['rectus_femoris', 'glute_max_lower', 'adductor_magnus']),
+  'ex:leg-press': m(['vastus_lateralis', 'vastus_medialis', 'vastus_intermedius', 'glute_max_lower'], ['rectus_femoris', 'adductor_magnus']),
+  'ex:split-squat': m(['vastus_lateralis', 'vastus_medialis', 'vastus_intermedius', 'glute_max_lower', 'glute_med_min'], ['rectus_femoris', 'glute_max_upper', 'adductor_magnus', 'deep_core']),
+  'ex:lunge': m(['vastus_lateralis', 'vastus_medialis', 'vastus_intermedius', 'glute_max_lower', 'glute_med_min'], ['rectus_femoris', 'adductor_magnus', 'soleus']),
+  'ex:reverse-lunge': m(['vastus_lateralis', 'vastus_medialis', 'vastus_intermedius', 'glute_max_lower', 'glute_med_min'], ['rectus_femoris', 'adductor_magnus']),
+  'ex:leg-ext': m(['rectus_femoris', 'vastus_lateralis', 'vastus_medialis', 'vastus_intermedius'], []),
+  'ex:rdl': m(['biceps_femoris_long', 'semitendinosus_membranosus', 'glute_max_lower', 'erectors'], ['adductor_magnus', 'glute_max_upper', 'wrist_flexors', 'deep_core']),
+  'ex:db-rdl': m(['biceps_femoris_long', 'semitendinosus_membranosus', 'glute_max_lower', 'erectors'], ['adductor_magnus', 'wrist_flexors', 'deep_core']),
+  'ex:sl-rdl': m(['biceps_femoris_long', 'semitendinosus_membranosus', 'glute_max_lower', 'glute_med_min'], ['erectors', 'adductor_magnus', 'deep_core', 'soleus']),
+  'ex:leg-curl': m(['biceps_femoris_short', 'biceps_femoris_long', 'semitendinosus_membranosus'], ['gastrocnemius']),
+  'ex:leg-curl-seated': m(['biceps_femoris_short', 'biceps_femoris_long', 'semitendinosus_membranosus'], ['gastrocnemius']),
+  'ex:nordic': m(['biceps_femoris_short', 'biceps_femoris_long', 'semitendinosus_membranosus'], ['glute_max_lower', 'gastrocnemius', 'deep_core']),
+  'ex:hip-thrust': m(['glute_max_lower', 'glute_max_upper'], ['biceps_femoris_long', 'semitendinosus_membranosus', 'adductor_magnus', 'glute_med_min']),
+  'ex:hip-abduction': m(['glute_med_min', 'glute_max_upper'], []),
+  'ex:hip-adduction': m(['adductor_magnus', 'adductor_inner'], []),
+  'ex:copenhagen': m(['adductor_inner', 'adductor_magnus', 'obliques'], ['deep_core']),
+  'ex:calf': m(['gastrocnemius'], ['soleus']),
+  'ex:calf-legpress': m(['gastrocnemius'], ['soleus']),
+  'ex:calf-seated': m(['soleus'], ['gastrocnemius']),
+  'ex:tibialis-raise': m(['tibialis_anterior'], []),
+
+  // ── Shoulders ────────────────────────────────────────────
+  'ex:ohp': m(['delt_front', 'delt_side', 'triceps_lateral', 'triceps_medial'], ['pec_upper', 'trap_upper', 'triceps_long', 'rotator_cuff', 'deep_core']),
+  'ex:db-press': m(['delt_front', 'delt_side', 'triceps_lateral', 'triceps_medial'], ['pec_upper', 'trap_upper', 'rotator_cuff']),
+  'ex:machine-shoulder': m(['delt_front', 'delt_side'], ['triceps_lateral', 'triceps_medial', 'pec_upper']),
+  'ex:landmine-press': m(['delt_front', 'pec_upper'], ['delt_side', 'triceps_lateral', 'triceps_medial', 'obliques', 'deep_core']),
+  'ex:lateral': m(['delt_side'], ['trap_upper', 'delt_front', 'rotator_cuff']),
+  'ex:cable-lateral': m(['delt_side'], ['trap_upper', 'rotator_cuff']),
+  'ex:machine-lateral': m(['delt_side'], ['trap_upper']),
+  'ex:rear-delt': m(['delt_rear'], ['trap_mid_rhomboids', 'rotator_cuff']),
+  'ex:reverse-pec-deck': m(['delt_rear'], ['trap_mid_rhomboids', 'rotator_cuff']),
+  'ex:face-pull': m(['delt_rear', 'rotator_cuff', 'trap_mid_rhomboids'], ['trap_upper', 'biceps_long']),
+  'ex:ext-rotation': m(['rotator_cuff'], ['delt_rear']),
+  'ex:ytw': m(['trap_mid_rhomboids', 'rotator_cuff', 'delt_rear'], ['trap_upper']),
+  'ex:band-pull-apart': m(['delt_rear', 'trap_mid_rhomboids'], ['rotator_cuff']),
+
+  // ── Arms (Biceps, Triceps, Forearms) ─────────────────────
+  'ex:curl-bb': m(['biceps_short', 'biceps_long'], ['brachialis', 'brachioradialis', 'wrist_flexors']),
+  'ex:incline-curl': m(['biceps_long', 'biceps_short'], ['brachialis', 'wrist_flexors']),
+  'ex:preacher-curl': m(['biceps_short', 'brachialis'], ['biceps_long', 'wrist_flexors']),
+  'ex:cable-curl': m(['biceps_long', 'biceps_short'], ['brachialis', 'wrist_flexors']),
+  'ex:curl-hammer': m(['brachialis', 'brachioradialis'], ['biceps_long', 'biceps_short', 'wrist_flexors', 'wrist_extensors']),
+  'ex:pushdown': m(['triceps_lateral', 'triceps_medial'], ['triceps_long']),
+  'ex:overhead-ext': m(['triceps_long', 'triceps_medial'], ['triceps_lateral']),
+  'ex:skullcrusher': m(['triceps_long', 'triceps_lateral', 'triceps_medial'], []),
+  'ex:cgbp': m(['triceps_lateral', 'triceps_medial', 'pec_mid'], ['triceps_long', 'delt_front', 'pec_upper']),
+  'ex:wrist-curl': m(['wrist_flexors'], []),
+  'ex:reverse-wrist-curl': m(['wrist_extensors'], ['brachioradialis']),
+
+  // ── Core ─────────────────────────────────────────────────
+  'ex:plank': m(['deep_core', 'abs_upper', 'abs_lower'], ['obliques', 'delt_front']),
+  'ex:hlr': m(['abs_lower', 'abs_upper'], ['obliques', 'wrist_flexors', 'rectus_femoris']),
+  'ex:cable-crunch': m(['abs_upper'], ['abs_lower', 'obliques']),
+  'ex:ab-wheel': m(['abs_upper', 'abs_lower', 'deep_core'], ['obliques', 'lat_lower']),
+  'ex:pallof': m(['obliques', 'deep_core'], ['abs_upper', 'abs_lower']),
+  'ex:dead-bug': m(['deep_core', 'abs_lower'], ['abs_upper', 'obliques']),
+  'ex:landmine-rot': m(['obliques'], ['deep_core', 'delt_front', 'glute_med_min']),
+  'ex:woodchop': m(['obliques'], ['deep_core', 'abs_upper', 'delt_front']),
+
+  // ── Power, Full Body & Robustness ────────────────────────
+  'ex:kb-swing': m(['glute_max_lower', 'biceps_femoris_long', 'semitendinosus_membranosus', 'erectors'], ['glute_max_upper', 'deep_core', 'wrist_flexors']),
+  'ex:clean': m(['glute_max_lower', 'vastus_lateralis', 'vastus_medialis', 'trap_upper', 'erectors'], ['gastrocnemius', 'biceps_femoris_long', 'wrist_flexors', 'deep_core']),
+  'ex:farmer': m(['wrist_flexors', 'trap_upper', 'deep_core', 'obliques'], ['erectors', 'glute_med_min', 'brachioradialis', 'wrist_extensors']),
+  'ex:burpee': m(['pec_mid', 'vastus_lateralis', 'vastus_medialis', 'delt_front'], ['triceps_lateral', 'glute_max_lower', 'abs_upper', 'gastrocnemius']),
+  'ex:box-jump': m(['vastus_lateralis', 'vastus_medialis', 'glute_max_lower', 'gastrocnemius'], ['rectus_femoris', 'soleus', 'biceps_femoris_long']),
+  'ex:broad-jump': m(['glute_max_lower', 'vastus_lateralis', 'biceps_femoris_long', 'gastrocnemius'], ['vastus_medialis', 'soleus']),
+  'ex:squat-jump': m(['vastus_lateralis', 'vastus_medialis', 'glute_max_lower', 'gastrocnemius'], ['rectus_femoris', 'soleus']),
+  'ex:jump-squat-loaded': m(['vastus_lateralis', 'vastus_medialis', 'glute_max_lower', 'gastrocnemius'], ['rectus_femoris', 'erectors']),
+  'ex:pogo': m(['gastrocnemius', 'soleus'], ['tibialis_anterior']),
+  'ex:lateral-bound': m(['glute_med_min', 'glute_max_upper', 'vastus_lateralis', 'gastrocnemius'], ['adductor_magnus', 'adductor_inner']),
+  'ex:mb-rot-throw': m(['obliques', 'glute_max_upper'], ['deep_core', 'delt_front', 'pec_mid']),
+  'ex:mb-slam': m(['abs_upper', 'lat_lower', 'triceps_long'], ['deep_core', 'glute_max_lower']),
+  'ex:push-press': m(['delt_front', 'delt_side', 'triceps_lateral', 'vastus_lateralis'], ['glute_max_lower', 'triceps_medial', 'trap_upper', 'deep_core']),
+  'ex:sled-push': m(['vastus_lateralis', 'vastus_medialis', 'glute_max_lower', 'gastrocnemius'], ['soleus', 'deep_core', 'delt_front']),
+  'ex:tgu': m(['deep_core', 'obliques', 'rotator_cuff', 'glute_max_lower'], ['delt_front', 'vastus_lateralis', 'triceps_medial']),
+  'ex:neck': m(['trap_upper'], ['erectors']),
+};
+
+/** Fallback mapping for custom user exercises based on their group name. */
+function fallbackForGroup(group?: string): ExerciseMuscles {
+  switch (group) {
+    case 'Chest': return m(['pec_mid'], ['pec_upper', 'pec_lower']);
+    case 'Back': return m(['lat_upper', 'trap_mid_rhomboids'], ['lat_lower', 'erectors']);
+    case 'Shoulders': return m(['delt_front', 'delt_side'], ['delt_rear']);
+    case 'Arms': return m(['biceps_long', 'biceps_short'], ['triceps_lateral']);
+    case 'Legs': return m(['vastus_lateralis', 'vastus_medialis', 'glute_max_lower'], ['biceps_femoris_long']);
+    case 'Core': return m(['abs_upper', 'abs_lower'], ['deep_core']);
+    default: return m([], []);
+  }
+}
+
+export function musclesForExercise(exerciseId: string, fallbackGroup?: string): ExerciseMuscles {
+  return EXERCISE_MUSCLE_MATRIX[exerciseId] ?? fallbackForGroup(fallbackGroup);
+}
+
+export function partsForGroups(groups: MuscleGroupId[]): MusclePart[] {
+  const set = new Set(groups);
+  return MUSCLE_PARTS.filter((p) => set.has(p.group));
+}
+
+export interface PartCoverage {
+  part: MusclePart;
+  status: 'primary' | 'secondary' | 'none';
+  primaryBy: string[];
+  secondaryBy: string[];
+}
+
+export interface GroupCoverageSummary {
+  parts: PartCoverage[];
+  totalCount: number;
+  primaryCount: number;
+  coveredCount: number;
+  missing: MusclePart[];
+  complete: boolean;
+  allPrimary: boolean;
+}
+
+/**
+ * Evaluate which anatomical parts of `targetGroups` are covered by a list of exercise IDs.
+ */
+export function coverageForExercises(
+  exerciseIds: string[],
+  targetGroups: MuscleGroupId[],
+  groupById?: Map<string, string>,
+): GroupCoverageSummary {
+  const targetParts = partsForGroups(targetGroups);
+  const primaryBy = new Map<MusclePartId, string[]>();
+  const secondaryBy = new Map<MusclePartId, string[]>();
+
+  for (const exId of exerciseIds) {
+    const em = musclesForExercise(exId, groupById?.get(exId));
+    for (const p of em.primary) {
+      const list = primaryBy.get(p) ?? [];
+      if (!list.includes(exId)) list.push(exId);
+      primaryBy.set(p, list);
+    }
+    for (const p of em.secondary) {
+      const list = secondaryBy.get(p) ?? [];
+      if (!list.includes(exId)) list.push(exId);
+      secondaryBy.set(p, list);
+    }
+  }
+
+  const parts: PartCoverage[] = targetParts.map((part) => {
+    const pBy = primaryBy.get(part.id) ?? [];
+    const sBy = secondaryBy.get(part.id) ?? [];
+    const status = pBy.length > 0 ? 'primary' : sBy.length > 0 ? 'secondary' : 'none';
+    return { part, status, primaryBy: pBy, secondaryBy: sBy };
+  });
+
+  const primaryCount = parts.filter((x) => x.status === 'primary').length;
+  const coveredCount = parts.filter((x) => x.status !== 'none').length;
+  const missing = parts.filter((x) => x.status === 'none').map((x) => x.part);
+  return {
+    parts,
+    totalCount: parts.length,
+    primaryCount,
+    coveredCount,
+    missing,
+    complete: parts.length > 0 && missing.length === 0,
+    allPrimary: parts.length > 0 && primaryCount === parts.length,
+  };
+}
+
+export interface RankedExercise {
+  exercise: Exercise;
+  primaryHits: MusclePart[];
+  secondaryHits: MusclePart[];
+  fillsMissing: MusclePart[];
+}
+
+/**
+ * Find all strength exercises that work any part in `targetGroups`, ranked so exercises
+ * that fill currently missing (or secondary-only) parts appear first.
+ */
+export function rankExercisesForGroups(
+  exercises: Exercise[],
+  targetGroups: MuscleGroupId[],
+  selectedIds: string[],
+): RankedExercise[] {
+  const targetParts = partsForGroups(targetGroups);
+  const targetSet = new Set(targetParts.map((p) => p.id));
+  const cov = coverageForExercises(selectedIds, targetGroups);
+  const missingSet = new Set(cov.missing.map((p) => p.id));
+  const nonPrimarySet = new Set(cov.parts.filter((x) => x.status !== 'primary').map((x) => x.part.id));
+
+  const out: RankedExercise[] = [];
+  for (const exercise of exercises) {
+    if (exercise.kind !== 'strength') continue;
+    const em = musclesForExercise(exercise.id, exercise.group);
+    const primaryHits = em.primary.filter((id) => targetSet.has(id)).map((id) => PART_BY_ID.get(id)!);
+    const secondaryHits = em.secondary.filter((id) => targetSet.has(id)).map((id) => PART_BY_ID.get(id)!);
+    if (!primaryHits.length && !secondaryHits.length) continue;
+    const fillsMissing = primaryHits.filter((p) => missingSet.has(p.id));
+    out.push({ exercise, primaryHits, secondaryHits, fillsMissing });
+  }
+
+  return out.sort((a, b) => {
+    const aSel = selectedIds.includes(a.exercise.id) ? 1 : 0;
+    const bSel = selectedIds.includes(b.exercise.id) ? 1 : 0;
+    if (aSel !== bSel) return bSel - aSel; // selected exercises stay pinned at top
+    const aMiss = a.fillsMissing.length;
+    const bMiss = b.fillsMissing.length;
+    if (aMiss !== bMiss) return bMiss - aMiss;
+    const aNonPrim = a.primaryHits.filter((p) => nonPrimarySet.has(p.id)).length;
+    const bNonPrim = b.primaryHits.filter((p) => nonPrimarySet.has(p.id)).length;
+    if (aNonPrim !== bNonPrim) return bNonPrim - aNonPrim;
+    if (a.primaryHits.length !== b.primaryHits.length) return b.primaryHits.length - a.primaryHits.length;
+    return b.secondaryHits.length - a.secondaryHits.length;
+  });
+}

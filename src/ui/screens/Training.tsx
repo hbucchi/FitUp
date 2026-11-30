@@ -10,6 +10,7 @@ import { Sheet } from '../components/Sheet';
 import { IconPlus } from '../components/Icons';
 import { AreaLineChart, BarTrendChart, shortDateLabel, Sparkline } from '../components/Charts';
 import { CustomExerciseForm, ExerciseList, TrainingLogSheet, useExercises } from './TrainingLog';
+import { CustomWorkoutSheet } from './CustomWorkoutSheet';
 import { describeTraining } from './Diary';
 import { SessionSheet, shortPrescription } from './Session';
 import { estimateMinutes } from '../../domain/programs';
@@ -70,13 +71,16 @@ export function Training() {
   const [picked, setPicked] = useState<Exercise | null>(null);
   const [creating, setCreating] = useState(false);
   const [trialOpen, setTrialOpen] = useState(false);
+  const [customOpen, setCustomOpen] = useState(false);
   const [openSession, setOpenSession] = useState<string | null>(null);
   const [selectedLift, setSelectedLift] = useState<string | null>(null);
   const [weeklyMetric, setWeeklyMetric] = useState<'hardSets' | 'minutes' | 'kcal' | 'sessions'>('minutes');
   const today = todayISO();
   const planned = useStore((s) => s.plannedSessions);
+  const removePlannedSession = useStore((s) => s.removePlannedSession);
   const plan = useStore((s) => s.activePlan);
   const todays = planned.filter((x) => plan && x.planId === plan.id && x.date === today && x.status !== 'skipped');
+  const todaysCustom = planned.filter((x) => x.planId === 'custom' && x.date === today && x.status !== 'skipped');
   const next = planned
     .filter((x) => plan && x.planId === plan.id && x.date > today && x.status === 'planned')
     .sort((a, b) => a.date.localeCompare(b.date))[0];
@@ -117,7 +121,32 @@ export function Training() {
 
   return (
     <>
-      <h1 className="h-display" style={{ marginBottom: 14 }}>{t('Training')}</h1>
+      <div className="row between" style={{ marginBottom: 14, gap: 8 }}>
+        <h1 className="h-display">{t('Training')}</h1>
+        <button className="btn primary" style={{ padding: '8px 12px', fontSize: 13 }} onClick={() => setCustomOpen(true)}>
+          <IconPlus width={15} height={15} /> {t('Custom workout')}
+        </button>
+      </div>
+
+      {todaysCustom.map((x) => (
+        <section key={x.id} className="card">
+          <div className="row between" style={{ marginBottom: 4 }}>
+            <div className="eyebrow">{x.status === 'done' ? t('Done today') : t('Custom workout')}</div>
+            {x.status === 'planned' && (
+              <button className="btn ghost danger tiny" style={{ minHeight: 0, padding: '2px 6px' }} onClick={() => removePlannedSession(x.id)}>
+                {t('Delete')}
+              </button>
+            )}
+          </div>
+          <div className="h-section" style={{ fontSize: 20 }}>{tTitle(x.title)}</div>
+          <ul className="small" style={{ margin: '8px 0 12px', paddingLeft: 0, listStyle: 'none', color: 'var(--ink-2)', lineHeight: 1.7 }}>
+            {x.exercises.map((e) => <li key={e.exerciseId}>{t(e.name)} <span className="muted">{shortPrescription(e)}</span></li>)}
+          </ul>
+          <button className={`btn block ${x.status === 'done' ? '' : 'primary'}`} onClick={() => setOpenSession(x.id)}>
+            {x.status === 'done' ? t('View session') : t('Start session · ~{m} min', { m: estimateMinutes(x) })}
+          </button>
+        </section>
+      ))}
 
       {plan && (
         <section className="card">
@@ -324,6 +353,16 @@ export function Training() {
       <ExerciseList kind={kind} setKind={setKind} onPick={setPicked} />
 
       {openSession && <SessionSheet sessionId={openSession} onClose={() => setOpenSession(null)} />}
+      {customOpen && (
+        <CustomWorkoutSheet
+          date={today}
+          onClose={() => setCustomOpen(false)}
+          onStart={(id) => {
+            setCustomOpen(false);
+            setOpenSession(id);
+          }}
+        />
+      )}
       {picked && <TrainingLogSheet date={todayISO()} exercise={picked} onClose={() => setPicked(null)} />}
       {trialOpen && <TrialSheet onClose={() => setTrialOpen(false)} />}
       {creating && (

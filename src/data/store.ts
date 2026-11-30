@@ -53,6 +53,8 @@ export interface AppState {
   /** start a plan: future open sessions of any previous plan are removed, history is kept */
   startPlan: (plan: ActivePlan, sessions: PlannedSession[], today: string) => void;
   endPlan: (today: string) => void;
+  addPlannedSession: (session: PlannedSession) => void;
+  removePlannedSession: (id: string) => void;
   updateSessions: (sessions: PlannedSession[]) => void;
   /** apply a week choice: open sessions of this plan from `fromWeek` on are replaced */
   replacePlanFrom: (plan: ActivePlan, fromWeek: number, sessions: PlannedSession[]) => void;
@@ -148,6 +150,10 @@ export const useStore = create<AppState>()(
         })),
       endPlan: (today) =>
         set((s) => ({ activePlan: undefined, plannedSessions: s.plannedSessions.filter((x) => x.status !== 'planned' || x.date < today) })),
+      addPlannedSession: (session) =>
+        set((s) => ({ plannedSessions: [...s.plannedSessions.filter((x) => x.id !== session.id), session] })),
+      removePlannedSession: (id) =>
+        set((s) => ({ plannedSessions: s.plannedSessions.filter((x) => x.id !== id) })),
       updateSessions: (changed) =>
         set((s) => {
           const byId = new Map(changed.map((x) => [x.id, x]));
