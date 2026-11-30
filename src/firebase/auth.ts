@@ -13,6 +13,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { auth, USE_EMULATORS } from './app';
+import { useAppLock, useSession } from './session';
 
 const NATIVE_AUTH_URL = 'https://micenae-ef391.web.app/?native-auth=1';
 
@@ -27,6 +28,7 @@ if (Capacitor.isNativePlatform()) {
     if (idToken) {
       try {
         await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
+        useAppLock.getState().unlock(!useSession.getState().trustedDevice);
       } catch (e) {
         console.error('Native Google sign-in failed:', e);
       }
@@ -53,6 +55,7 @@ export async function signInWithGoogle(): Promise<void> {
   provider.setCustomParameters({ prompt: 'select_account' });
   try {
     await signInWithPopup(auth, provider);
+    useAppLock.getState().unlock(!useSession.getState().trustedDevice);
   } catch (e) {
     const code = (e as { code?: string }).code;
     // Some mobile browsers / installed PWAs block popups — fall back to a full-page redirect.
@@ -82,7 +85,11 @@ export async function checkRedirectTokenForNativeBridge(): Promise<string | null
   return GoogleAuthProvider.credentialFromResult(result)?.idToken ?? null;
 }
 
-export const signOut = () => fbSignOut(auth);
+export const signOut = async () => {
+  useSession.getState().setTrustedDevice(false);
+  useAppLock.getState().lock();
+  await fbSignOut(auth);
+};
 
 // Test hook: with the Auth emulator, sign in with a fake Google identity (no real Google account).
 if (USE_EMULATORS) {

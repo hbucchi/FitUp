@@ -12,10 +12,11 @@ import { LevelUp } from './ui/screens/LevelUp';
 import { IconPlan, IconPulse } from './ui/components/IconsExtra';
 import { Wellbeing } from './ui/screens/Wellbeing';
 import { SignIn } from './ui/screens/SignIn';
-import { checkRedirectTokenForNativeBridge, signInForNativeBridge, useAuthUser } from './firebase/auth';
+import { Sheet } from './ui/components/Sheet';
+import { checkRedirectTokenForNativeBridge, signInForNativeBridge, signInWithGoogle, signOut, useAuthUser } from './firebase/auth';
 import { db, PREVIEW } from './firebase/app';
-import { startSync, type SyncStatus } from './firebase/sync';
-import { useSession } from './firebase/session';
+import { signOutAndClear, startSync, type SyncStatus } from './firebase/sync';
+import { useAppLock, useSession } from './firebase/session';
 import { isNativeApp, syncAllReminders } from './native/notifications';
 import { t } from './i18n';
 
@@ -40,6 +41,47 @@ function Splash({ text }: { text: string }) {
       <div className="hero">
         <div className="mark"><Logo size={56} /></div>
         <p className="muted">{text}</p>
+      </div>
+    </div>
+  );
+}
+
+/** Safety gate shown on every app open until the user verifies login (or trusts this device). */
+function LockScreen({ name, email }: { name?: string | null; email?: string | null }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  const verify = async () => {
+    setBusy(true);
+    setError('');
+    try {
+      await signInWithGoogle();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="app">
+      <div className="hero">
+        <div className="mark"><Logo size={56} /></div>
+        <div className="eyebrow" style={{ marginTop: 12 }}>{t('Security check')}</div>
+        <h1 className="h-display" style={{ marginTop: 4 }}>{name ? t('Welcome back, {name}', { name }) : t('Sign in to Micenae')}</h1>
+        {email && <p className="tiny muted" style={{ marginTop: 4 }}>{email}</p>}
+        <p className="small muted" style={{ marginTop: 8 }}>
+          {t('Do you want to log in to continue?')}
+        </p>
+        {error && <p className="error" style={{ marginTop: 8 }}>{error}</p>}
+        <div className="stack" style={{ marginTop: 18, gap: 10 }}>
+          <button className="btn primary block" disabled={busy} onClick={verify}>
+            {busy ? t('Signing in…') : t('Continue with Google')}
+          </button>
+          <button className="btn ghost block" onClick={() => signOutAndClear(signOut)}>
+            {t('Sign out')}
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -113,6 +155,11 @@ function AccountApp() {
   const user = useAuthUser();
   const localMode = useSession((s) => s.localMode);
   const setLocalMode = useSession((s) => s.setLocalMode);
+  const trustedDevice = useSession((s) => s.trustedDevice);
+  const setTrustedDevice = useSession((s) => s.setTrustedDevice);
+  const unlocked = useAppLock((s) => s.unlocked);
+  const askTrust = useAppLock((s) => s.askTrust);
+  const dismissTrust = useAppLock((s) => s.dismissTrust);
   const [sync, setSync] = useState<SyncStatus>({ state: 'connecting' });
 
   useEffect(() => {
@@ -124,10 +171,37 @@ function AccountApp() {
 
   if (user === undefined) return <Splash text={t('Loading…')} />;
   if (!user && !localMode) return <SignIn onLocal={() => setLocalMode(true)} />;
+  if (user && !trustedDevice && !unlocked) return <LockScreen name={user.displayName} email={user.email} />;
   if (user && sync.state === 'connecting') return <Splash text={t('Opening your diary…')} />;
   if (user && sync.state === 'error' && !useStore.getState().profile)
     return <Splash text={t('Could not load your account: {msg}', { msg: sync.message ?? '' })} />;
-  return <Main />;
+
+  return (
+    <>
+      <Main />
+      {user && askTrust && !trustedDevice && (
+        <Sheet title={t('Trust this device?')} onClose={dismissTrust}>
+          <div className="stack">
+            <p className="small muted" style={{ margin: 0 }}>
+              {t('Would you like to trust this device so you can skip the login prompt next time you open Micenae?')}
+            </p>
+            <button
+              className="btn primary block"
+              onClick={() => {
+                setTrustedDevice(true);
+                dismissTrust();
+              }}
+            >
+              {t('Trust this device')}
+            </button>
+            <button className="btn block" onClick={dismissTrust}>
+              {t('Keep asking every time')}
+            </button>
+          </div>
+        </Sheet>
+      )}
+    </>
+  );
 }
 
 function Main() {

@@ -104,6 +104,8 @@ export function ProfileScreen() {
   const assistantOn = agentReady(assistant);
   const user = useAuthUser();
   const setLocalMode = useSession((x) => x.setLocalMode);
+  const trustedDevice = useSession((x) => x.trustedDevice);
+  const setTrustedDevice = useSession((x) => x.setTrustedDevice);
   const [w, setW] = useState<number | ''>(p.weightKg);
   const [bf, setBf] = useState<number | ''>(p.bodyFatPct);
   const [waist, setWaist] = useState<number | ''>('');
@@ -392,13 +394,31 @@ export function ProfileScreen() {
         {PREVIEW ? (
           <p className="small muted" style={{ margin: 0 }}>{t('Preview — data stays in this browser.')}</p>
         ) : user ? (
-          <div className="row between">
-            <div className="small" style={{ minWidth: 0 }}>
-              <div style={{ fontWeight: 600 }}>{user.displayName ?? t('Signed in')}</div>
-              <div className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.email}</div>
+          <div className="stack" style={{ gap: 10 }}>
+            <div className="row between">
+              <div className="small" style={{ minWidth: 0 }}>
+                <div style={{ fontWeight: 600 }}>{user.displayName ?? t('Signed in')}</div>
+                <div className="muted" style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{user.email}</div>
+              </div>
+              {/* the account keeps the data; only this device's copy is cleared */}
+              <button className="btn" onClick={() => signOutAndClear(signOut)}>{t('Sign out')}</button>
             </div>
-            {/* the account keeps the data; only this device's copy is cleared */}
-            <button className="btn" onClick={() => signOutAndClear(signOut)}>{t('Sign out')}</button>
+            <div className="row between" style={{ paddingTop: 10, borderTop: '1px solid var(--line)', gap: 8 }}>
+              <div>
+                <div className="small" style={{ fontWeight: 500 }}>{t('Trusted device')}</div>
+                <div className="tiny muted">
+                  {trustedDevice ? t('Skips login prompt when opening the app') : t('Asks to confirm login on every app open')}
+                </div>
+              </div>
+              <button
+                type="button"
+                className="chip"
+                aria-pressed={trustedDevice}
+                onClick={() => setTrustedDevice(!trustedDevice)}
+              >
+                {trustedDevice ? t('Trusted') : t('Ask every time')}
+              </button>
+            </div>
           </div>
         ) : (
           <>
