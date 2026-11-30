@@ -15,7 +15,7 @@ import {
  */
 export const firebaseConfig = {
   apiKey: 'AIzaSyC1suYdXUi_oM3_ANNnLQ-sZBvGtTHr37o',
-  authDomain: 'micenae-ef391.web.app',
+  authDomain: 'micenae-ef391.firebaseapp.com',
   projectId: 'micenae-ef391',
   storageBucket: 'micenae-ef391.firebasestorage.app',
   messagingSenderId: '610228639062',
