@@ -9,6 +9,16 @@ export type DietType = 'omnivore' | 'vegetarian' | 'vegan' | 'pescatarian';
 export const ALLERGENS = ['dairy', 'gluten', 'nuts', 'soy', 'eggs', 'shellfish'] as const;
 export type Allergen = (typeof ALLERGENS)[number];
 
+export interface ReminderSettings {
+  waterEnabled: boolean;
+  /** Hours between water reminders (1, 2, or 3). */
+  waterIntervalHours: number;
+  /** Start hour in 24h local time (e.g. 8). */
+  waterStartHour: number;
+  /** End hour in 24h local time (e.g. 20). */
+  waterEndHour: number;
+}
+
 export interface Profile {
   name: string;
   sex: Sex;
@@ -31,6 +41,8 @@ export interface Profile {
   equipment?: string[];
   /** Optional YYYY-MM-DD until which rank inactivity drain is paused (injury/illness/vacation). */
   rankPauseUntil?: string;
+  /** Optional local reminder settings (water & substances). */
+  reminders?: ReminderSettings;
 }
 
 /** Daily check-in. Scales are 1 (low) … 5 (high). */
@@ -42,6 +54,12 @@ export interface CheckIn {
   energy?: number;
   stress?: number;
   soreness?: number;
+  /** Resting heart rate (bpm), e.g. synced from Health Connect / Samsung Health. */
+  restingHr?: number;
+  /** Average heart rate (bpm) over last 24h from Health Connect. */
+  avgHr?: number;
+  /** Daily step count from Health Connect. */
+  steps?: number;
   note?: string;
 }
 
@@ -141,12 +159,14 @@ export interface SavedMeal {
   createdAt: string;
 }
 
-/** Daily supplement in the user's protocol. */
+/** Daily supplement or medication in the user's protocol. */
 export interface Supplement {
   id: string;
   name: string;
   dose: string;
   timing?: string;
+  /** Optional daily local notification time in 24h HH:MM format (e.g. "08:00", "21:00"). */
+  reminderTime?: string;
 }
 
 /** Supplements taken on a given day (keyed by date in Firestore). */

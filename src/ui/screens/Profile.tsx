@@ -19,8 +19,10 @@ import { useSession } from '../../firebase/session';
 import { PREVIEW } from '../../firebase/app';
 import { signOutAndClear } from '../../firebase/sync';
 import { getTheme, setTheme, THEMES, type ThemeId } from '../theme';
+import { DEFAULT_REMINDERS, isNativeApp, sendTestNotification, syncAllReminders } from '../../native/notifications';
+import { openHealthSettings, syncTodayFromHealth } from '../../native/health';
 import { LOCALE, setLocale, t } from '../../i18n';
-import type { BodyLog, Objective } from '../../domain/types';
+import type { BodyLog, Objective, ReminderSettings } from '../../domain/types';
 
 type BodyMetricTab = 'weight' | 'bodyFat' | 'leanMass';
 
@@ -107,10 +109,50 @@ export function ProfileScreen() {
   const [waist, setWaist] = useState<number | ''>('');
   const [neck, setNeck] = useState<number | ''>('');
   const [hip, setHip] = useState<number | ''>('');
+  const [healthStatus, setHealthStatus] = useState<string>('');
+  const [syncingHealth, setSyncingHealth] = useState(false);
 
   const today = todayISO();
   const rankPaused = !!p.rankPauseUntil && p.rankPauseUntil >= today;
   const navyEst = waist !== '' && neck !== '' ? navyBodyFatPct(p.sex, p.heightCm, Number(waist), Number(neck), hip === '' ? undefined : Number(hip)) : undefined;
+  const reminders: ReminderSettings = p.reminders ?? DEFAULT_REMINDERS;
+  const supReminderCount = (s.supplements ?? []).filter((x) => !!x.reminderTime).length;
+  const todayCheckIn = s.checkIns.find((c) => c.date === today);
+
+  const updateReminders = async (patch: Partial<ReminderSettings>) => {
+    const next: ReminderSettings = { ...reminders, ...patch };
+    s.setProfile({ ...p, reminders: next });
+    await syncAllReminders(next, s.supplements ?? []).catch(() => {});
+  };
+
+  const handleHealthSync = async () => {
+    setSyncingHealth(true);
+    setHealthStatus('');
+    try {
+      const snap = await syncTodayFromHealth();
+      const parts: string[] = [];
+      if (snap.restingHr != null) parts.push(`${t('Resting HR')}: ${snap.restingHr} bpm`);
+      if (snap.avgHr != null) parts.push(`${t('Avg HR')}: ${snap.avgHr} bpm`);
+      if (snap.sleepHours != null) parts.push(`${t('Sleep')}: ${snap.sleepHours} h`);
+      if (snap.steps != null) parts.push(`${t('Steps')}: ${snap.steps.toLocaleString()}`);
+      if (parts.length > 0) {
+        s.saveCheckIn({
+          ...(todayCheckIn ?? { date: today }),
+          ...(snap.restingHr != null ? { restingHr: snap.restingHr } : {}),
+          ...(snap.avgHr != null ? { avgHr: snap.avgHr } : {}),
+          ...(snap.sleepHours != null ? { sleepHours: snap.sleepHours } : {}),
+          ...(snap.steps != null ? { steps: snap.steps } : {}),
+        });
+        setHealthStatus(parts.join(' · '));
+      } else {
+        setHealthStatus(t('Connected — no new readings in the last 24 h.'));
+      }
+    } catch (e) {
+      setHealthStatus(e instanceof Error ? e.message : t('Could not sync Health Connect.'));
+    } finally {
+      setSyncingHealth(false);
+    }
+  };
 
   const chooseTheme = (id: ThemeId) => {
     setTheme(id);
@@ -229,6 +271,101 @@ export function ProfileScreen() {
             </button>
           ))}
         </div>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="h-section">{t('Reminders')}</h2>
+          <span className={`badge ${reminders.waterEnabled || supReminderCount > 0 ? 'sea' : ''}`}>
+            {reminders.waterEnabled || supReminderCount > 0 ? t('Active') : t('Off')}
+          </span>
+        </div>
+        <div className="stack" style={{ gap: 10 }}>
+          <div className="row between" style={{ gap: 8 }}>
+            <div>
+              <div style={{ fontWeight: 500 }}>{t('Drink water reminders')}</div>
+              <div className="tiny muted">
+                {reminders.waterEnabled
+                  ? t('Every {h} h ({a}:00–{b}:00)', { h: reminders.waterIntervalHours, a: String(reminders.waterStartHour).padStart(2, '0'), b: String(reminders.waterEndHour).padStart(2, '0') })
+                  : t('Periodic alerts to stay hydrated')}
+              </div>
+            </div>
+            <button
+              type="button"
+              className={`chip`}
+              aria-pressed={reminders.waterEnabled}
+              onClick={() => updateReminders({ waterEnabled: !reminders.waterEnabled })}
+            >
+              {reminders.waterEnabled ? t('On') : t('Off')}
+            </button>
+          </div>
+          {reminders.waterEnabled && (
+            <div className="row between" style={{ gap: 8 }}>
+              <span className="tiny muted">{t('Interval')}</span>
+              <div className="chips">
+                {[1, 2, 3].map((h) => (
+                  <button
+                    key={h}
+                    type="button"
+                    className="chip"
+                    style={{ padding: '3px 10px', fontSize: 12 }}
+                    aria-pressed={reminders.waterIntervalHours === h}
+                    onClick={() => updateReminders({ waterIntervalHours: h })}
+                  >
+                    {h}h
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="tiny muted">
+            {supReminderCount > 0
+              ? t('{n} substance/medication reminders active (edit in Wellbeing → Supplements).', { n: supReminderCount })
+              : t('Set daily times for creatine, pitavastatin or other substances in Wellbeing → Supplements.')}
+          </div>
+          <button
+            type="button"
+            className="btn block"
+            onClick={async () => {
+              const ok = await sendTestNotification();
+              if (!ok) alert(t('Notification permission was not granted.'));
+            }}
+          >
+            {t('Send test notification')}
+          </button>
+        </div>
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h2 className="h-section">{t('Health Connect')}</h2>
+          <span className={`badge ${isNativeApp() ? 'sea' : ''}`}>
+            {isNativeApp() ? t('Android') : t('App only')}
+          </span>
+        </div>
+        <p className="small muted" style={{ marginTop: 0 }}>
+          {isNativeApp()
+            ? t('Sync heart rate, sleep and steps from Samsung Health / Health Connect.')
+            : t('Install the Android APK to sync heart rate, sleep and steps from Samsung Health via Health Connect.')}
+        </p>
+        {todayCheckIn && (todayCheckIn.restingHr != null || todayCheckIn.avgHr != null || todayCheckIn.steps != null) && (
+          <div className="grid3" style={{ marginBottom: 10 }}>
+            <div className="stat"><div className="k">{t('Resting HR')}</div><div className="v">{todayCheckIn.restingHr != null ? `${todayCheckIn.restingHr} bpm` : '—'}</div></div>
+            <div className="stat"><div className="k">{t('Avg HR')}</div><div className="v">{todayCheckIn.avgHr != null ? `${todayCheckIn.avgHr} bpm` : '—'}</div></div>
+            <div className="stat"><div className="k">{t('Steps')}</div><div className="v">{todayCheckIn.steps != null ? todayCheckIn.steps.toLocaleString() : '—'}</div></div>
+          </div>
+        )}
+        {healthStatus && <div className="notice small" style={{ marginBottom: 10 }}>{healthStatus}</div>}
+        {isNativeApp() && (
+          <div className="grid2">
+            <button type="button" className="btn primary" disabled={syncingHealth} onClick={handleHealthSync}>
+              {syncingHealth ? t('Syncing…') : t('Sync now')}
+            </button>
+            <button type="button" className="btn" onClick={() => openHealthSettings().catch(() => {})}>
+              {t('Permissions')}
+            </button>
+          </div>
+        )}
       </section>
 
       <section className="card">

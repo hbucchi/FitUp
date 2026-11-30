@@ -1,0 +1,52 @@
+# Builds an installable Android APK (Micenae.apk) with Capacitor, Local Notifications & Health Connect.
+# Run from GitHub → Actions → "Build Android APK" → Run workflow, then download the Micenae-APK artifact.
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: android-apk
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Sync Capacitor Android project
+        run: npx cap sync android
+
+      - name: Build Android APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: Upload Micenae.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Micenae-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30

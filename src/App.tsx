@@ -16,6 +16,7 @@ import { useAuthUser } from './firebase/auth';
 import { db, PREVIEW } from './firebase/app';
 import { startSync, type SyncStatus } from './firebase/sync';
 import { useSession } from './firebase/session';
+import { syncAllReminders } from './native/notifications';
 import { t } from './i18n';
 
 const TABS = [
@@ -72,6 +73,7 @@ function AccountApp() {
 
 function Main() {
   const profile = useStore((s) => s.profile);
+  const supplements = useStore((s) => s.supplements ?? []);
   const [tab, setTab] = useState<Tab>(fromHash);
   useEffect(() => {
     const on = () => setTab(fromHash());
@@ -81,6 +83,10 @@ function Main() {
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [tab]);
+  useEffect(() => {
+    if (!profile) return;
+    syncAllReminders(profile.reminders, supplements).catch(() => {});
+  }, [profile?.reminders, supplements]);
 
   if (!profile) return <Onboarding />;
 

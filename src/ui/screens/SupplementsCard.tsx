@@ -12,27 +12,39 @@ export function SupplementsSheet({ onClose }: { onClose: () => void }) {
   const [name, setName] = useState('');
   const [dose, setDose] = useState('');
   const [timing, setTiming] = useState('');
+  const [reminderTime, setReminderTime] = useState('');
 
   const add = () => {
     const n = name.trim();
     if (!n) return;
-    saveSupplement({ id: uid(), name: n, dose: dose.trim() || '1×', timing: timing.trim() || undefined });
+    saveSupplement({
+      id: uid(),
+      name: n,
+      dose: dose.trim() || '1×',
+      timing: timing.trim() || undefined,
+      reminderTime: reminderTime || undefined,
+    });
     setName('');
     setDose('');
     setTiming('');
+    setReminderTime('');
   };
 
   const unused = SUGGESTED_SUPPLEMENTS.filter((s) => !supplements.some((x) => x.name.toLowerCase() === s.name.toLowerCase() || x.name.toLowerCase() === t(s.name).toLowerCase()));
 
   return (
-    <Sheet title={t('Supplements')} onClose={onClose} footer={<button className="btn primary block" onClick={onClose}>{t('Done')}</button>}>
+    <Sheet title={t('Supplements & medications')} onClose={onClose} footer={<button className="btn primary block" onClick={onClose}>{t('Done')}</button>}>
       <div className="stack">
         <div className="stack" style={{ gap: 8 }}>
-          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('Supplement name')} />
+          <input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('e.g. Creatine, Pitavastatin, Vitamin D…')} />
           <div className="grid2">
             <input className="input" value={dose} onChange={(e) => setDose(e.target.value)} placeholder={t('Dose (e.g. 5 g)')} />
             <input className="input" value={timing} onChange={(e) => setTiming(e.target.value)} placeholder={t('Timing (optional)')} />
           </div>
+          <label className="field">
+            <span className="tiny muted">{t('Daily reminder time (optional)')}</span>
+            <input className="input num" type="time" value={reminderTime} onChange={(e) => setReminderTime(e.target.value)} />
+          </label>
           <button type="button" className="btn primary block" disabled={!name.trim()} onClick={add}>
             <IconPlus /> {t('Add supplement')}
           </button>
@@ -61,11 +73,19 @@ export function SupplementsSheet({ onClose }: { onClose: () => void }) {
             <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Your protocol')}</div>
             <ul className="list">
               {supplements.map((s) => (
-                <li key={s.id} className="row between" style={{ padding: '8px 0', borderTop: '1px solid var(--line)' }}>
-                  <div>
+                <li key={s.id} className="row between" style={{ padding: '8px 0', borderTop: '1px solid var(--line)', gap: 8 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontWeight: 500 }}>{s.name}</div>
                     <div className="tiny muted">{[s.dose, s.timing].filter(Boolean).join(' · ')}</div>
                   </div>
+                  <input
+                    className="input num"
+                    type="time"
+                    aria-label={t('Reminder time for {name}', { name: s.name })}
+                    value={s.reminderTime ?? ''}
+                    onChange={(e) => saveSupplement({ ...s, reminderTime: e.target.value || undefined })}
+                    style={{ width: 98, minHeight: 34, padding: '4px 8px', fontSize: 12.5 }}
+                  />
                   <button type="button" className="btn ghost danger tiny" onClick={() => removeSupplement(s.id)}>{t('Delete')}</button>
                 </li>
               ))}
