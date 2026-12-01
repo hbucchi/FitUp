@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { estimateActivity, estimateStrengthKcal } from '../domain/energy';
+import { estimateActivity, estimateStrengthKcal, recalculateTrainingKcal } from '../domain/energy';
 import { SEED_EXERCISES } from '../domain/exercises';
 
 const ex = (id: string) => SEED_EXERCISES.find((e) => e.id === id)!;
@@ -59,5 +59,18 @@ describe('deterministic calorie estimation (strength & aerobic)', () => {
     const fastRow = estimateActivity({ exercise: ex('ex:row'), minutes: 20, speedKmh: 15, weightKg: 75 });
     const slowRow = estimateActivity({ exercise: ex('ex:row'), minutes: 20, speedKmh: 9, weightKg: 75 });
     expect(fastRow.kcal).toBeGreaterThan(slowRow.kcal);
+  });
+
+  test('recalculateTrainingKcal automatically updates legacy flat-MET strength entries to distinct per-exercise values', () => {
+    const legacy = [
+      { id: '1', exerciseId: 'ex:squat', kind: 'strength' as const, durationMin: 8, kcal: 41, sets: [{ reps: 10, weightKg: 80 }, { reps: 10, weightKg: 80 }, { reps: 10, weightKg: 80 }] },
+      { id: '2', exerciseId: 'ex:curl-bb', kind: 'strength' as const, durationMin: 8, kcal: 41, sets: [{ reps: 12, weightKg: 15 }, { reps: 12, weightKg: 15 }, { reps: 12, weightKg: 15 }] },
+    ];
+    const updated = recalculateTrainingKcal(legacy, SEED_EXERCISES, 75);
+    expect(updated).toHaveLength(2);
+    expect(updated[0].kcal).not.toBe(updated[1].kcal);
+    expect(updated[0].kcal).toBeGreaterThan(updated[1].kcal * 2);
+    // Running a second time is idempotent (0 changes)
+    expect(recalculateTrainingKcal(updated, SEED_EXERCISES, 75)).toEqual([]);
   });
 });

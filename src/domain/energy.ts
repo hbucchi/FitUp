@@ -387,3 +387,34 @@ export function estimateActivity(args: {
     speedKmh,
   };
 }
+
+/**
+ * Recalculate calories for historical strength training entries that have logged sets,
+ * returning only the entries whose kcal or netKcal changed.
+ */
+export function recalculateTrainingKcal<T extends {
+  id: string;
+  exerciseId: string;
+  kind: Exercise['kind'];
+  durationMin: number;
+  sets?: StrengthSet[];
+  kcal: number;
+  netKcal?: number;
+}>(
+  entries: T[],
+  exercises: Pick<Exercise, 'id' | 'met' | 'kind'>[],
+  bodyWeightKg: number,
+): T[] {
+  const byId = new Map(exercises.map((e) => [e.id, e]));
+  const changed: T[] = [];
+  for (const tr of entries) {
+    if (tr.kind !== 'strength' || !tr.sets?.length) continue;
+    const ex = byId.get(tr.exerciseId) ?? { id: tr.exerciseId, met: 5, kind: 'strength' as const };
+    const est = estimateStrengthKcal(ex, tr.sets, bodyWeightKg, tr.durationMin > 0 ? tr.durationMin : undefined);
+    if (tr.kcal !== est.kcal || tr.netKcal !== est.netKcal) {
+      changed.push({ ...tr, kcal: est.kcal, netKcal: est.netKcal });
+    }
+  }
+  return changed;
+}
+

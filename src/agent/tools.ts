@@ -359,7 +359,14 @@ export function executeTool(name: string, input: Input, ctx: AgentContext): unkn
       const minutes = Number(input.duration_min) || Math.round((sets?.length ?? 0) * MINUTES_PER_SET);
       const intensity: Intensity = input.intensity in INTENSITY ? input.intensity : 'moderate';
       const distanceKm = input.distance_km != null ? Number(input.distance_km) : undefined;
-      const est = estimateActivity({ exercise: ex, minutes, weightKg: ctx.weightKg, intensity, distanceKm });
+      const est = estimateActivity({
+        exercise: ex,
+        minutes,
+        weightKg: ctx.weightKg,
+        intensity,
+        distanceKm,
+        sets: ex.kind === 'strength' ? sets : undefined,
+      });
       const entry: TrainingEntry = {
         id: uid(), date: ctx.date, time: input.time, exerciseId: ex.id, exerciseName: ex.name, kind: ex.kind,
         durationMin: minutes, distanceKm, sets: ex.kind === 'strength' ? sets : undefined, kcal: est.kcal, netKcal: est.netKcal,

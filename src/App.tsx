@@ -18,6 +18,8 @@ import { db, PREVIEW } from './firebase/app';
 import { signOutAndClear, startSync, type SyncStatus } from './firebase/sync';
 import { useAppLock, useSession } from './firebase/session';
 import { isNativeApp, syncAllReminders } from './native/notifications';
+import { SEED_EXERCISES } from './domain/exercises';
+import { recalculateTrainingKcal } from './domain/energy';
 import { t } from './i18n';
 
 const TABS = [
@@ -207,6 +209,9 @@ function AccountApp() {
 function Main() {
   const profile = useStore((s) => s.profile);
   const supplements = useStore((s) => s.supplements ?? []);
+  const trainingEntries = useStore((s) => s.trainingEntries);
+  const customExercises = useStore((s) => s.customExercises);
+  const updateTraining = useStore((s) => s.updateTraining);
   const [tab, setTab] = useState<Tab>(fromHash);
   useEffect(() => {
     const on = () => setTab(fromHash());
@@ -220,6 +225,11 @@ function Main() {
     if (!profile) return;
     syncAllReminders(profile.reminders, supplements).catch(() => {});
   }, [profile?.reminders, supplements]);
+  useEffect(() => {
+    if (!profile || !trainingEntries.length) return;
+    const changed = recalculateTrainingKcal(trainingEntries, [...SEED_EXERCISES, ...customExercises], profile.weightKg);
+    for (const entry of changed) updateTraining(entry);
+  }, [profile?.weightKg, trainingEntries, customExercises, updateTraining]);
 
   if (!profile) return <Onboarding />;
 
