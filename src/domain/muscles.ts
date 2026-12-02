@@ -414,16 +414,28 @@ export interface RankedExercise {
   improves: MusclePart[];
 }
 
+export const EQUIPMENT_FILTERS = [
+  'Barbell',
+  'Dumbbells',
+  'Machine',
+  'Cable',
+  'EZ bar',
+  'Kettlebell',
+  'Bodyweight',
+  'Band',
+] as const;
+
 /**
  * Rank all strength exercises that work `targetGroups` from most beneficial to least beneficial
- * given `selectedIds`. Exercises that cover uncovered or poorly worked (low/medium) parts rank
- * highest; ties are broken alphabetically by display name (`nameOf`).
+ * given `selectedIds`. Exercises using `excludedEquipment` are filtered out (unless already selected).
+ * Ties are broken alphabetically by display name (`nameOf`).
  */
 export function rankExercisesForGroups(
   exercises: Exercise[],
   targetGroups: MuscleGroupId[],
   selectedIds: string[],
   nameOf: (e: Exercise) => string = (e) => e.name,
+  excludedEquipment: string[] = [],
 ): RankedExercise[] {
   const targetParts = partsForGroups(targetGroups);
   const targetSet = new Set(targetParts.map((p) => p.id));
@@ -431,10 +443,14 @@ export function rankExercisesForGroups(
   const cov = coverageForExercises(selectedIds, targetGroups, groupById);
   const curLevel = new Map<MusclePartId, ActivationLevel>(cov.parts.map((x) => [x.part.id, x.level]));
   const selectedSet = new Set(selectedIds);
+  const excludedSet = new Set(excludedEquipment.map((s) => s.toLowerCase()));
 
   const out: RankedExercise[] = [];
   for (const exercise of exercises) {
     if (exercise.kind !== 'strength') continue;
+    if (!selectedSet.has(exercise.id) && exercise.equipment && excludedSet.has(exercise.equipment.toLowerCase())) {
+      continue;
+    }
     const em = musclesForExercise(exercise.id, exercise.group);
     const highHits = em.high.filter((id) => targetSet.has(id)).map((id) => PART_BY_ID.get(id)!);
     const mediumHits = em.medium.filter((id) => targetSet.has(id)).map((id) => PART_BY_ID.get(id)!);
@@ -467,4 +483,72 @@ export function rankExercisesForGroups(
     if (powerDiff !== 0) return powerDiff;
     return nameOf(a.exercise).localeCompare(nameOf(b.exercise), undefined, { sensitivity: 'base' });
   });
+}
+
+export interface ReplacementSuggestion {
+  exercise: Exercise;
+  /** 0–100% anatomical muscle similarity to the replaced exercise. */
+  matchPct: number;
+  sharedHigh: MusclePart[];
+}
+
+/**
+ * Propose the best replacement exercises for `exerciseId` using our 3-tier muscle matrix,
+ * automatically respecting `excludedEquipment` (e.g., avoiding machines or dumbbells).
+ */
+export function suggestReplacements(
+  exerciseId: string,
+  exercises: Exercise[],
+  excludedEquipment: string[] = [],
+  nameOf: (e: Exercise) => string = (e) => e.name,
+  limit = 6,
+): ReplacementSuggestion[] {
+  const srcEx = exercises.find((e) => e.id === exerciseId);
+  const src = musclesForExercise(exerciseId, srcEx?.group);
+  const srcWeights = new Map<MusclePartId, number>();
+  for (const p of src.high) srcWeights.set(p, 3);
+  for (const p of src.medium) if (!srcWeights.has(p)) srcWeights.set(p, 2);
+  for (const p of src.low) if (!srcWeights.has(p)) srcWeights.set(p, 1);
+
+  const srcMax = [...srcWeights.values()].reduce((a, b) => a + b * b, 0);
+  if (srcMax === 0) return [];
+
+  const excludedSet = new Set(excludedEquipment.map((s) => s.toLowerCase()));
+  const out: ReplacementSuggestion[] = [];
+
+  for (const ex of exercises) {
+    if (ex.kind !== 'strength' || ex.id === exerciseId) continue;
+    if (ex.equipment && excludedSet.has(ex.equipment.toLowerCase())) continue;
+
+    const cand = musclesForExercise(ex.id, ex.group);
+    let dot = 0;
+    let candNorm = 0;
+    const candWeights = new Map<MusclePartId, number>();
+    for (const p of cand.high) candWeights.set(p, 3);
+    for (const p of cand.medium) if (!candWeights.has(p)) candWeights.set(p, 2);
+    for (const p of cand.low) if (!candWeights.has(p)) candWeights.set(p, 1);
+
+    for (const [p, w] of candWeights.entries()) {
+      candNorm += w * w;
+      const sw = srcWeights.get(p);
+      if (sw) dot += sw * w;
+    }
+    if (dot <= 0 || candNorm === 0) continue;
+
+    const sim = dot / Math.sqrt(srcMax * candNorm);
+    const matchPct = Math.round(sim * 100);
+    const sharedHigh = src.high
+      .filter((p) => cand.high.includes(p))
+      .map((p) => PART_BY_ID.get(p)!)
+      .filter(Boolean);
+    out.push({ exercise: ex, matchPct, sharedHigh });
+  }
+
+  return out
+    .sort((a, b) => {
+      if (b.sharedHigh.length !== a.sharedHigh.length) return b.sharedHigh.length - a.sharedHigh.length;
+      if (b.matchPct !== a.matchPct) return b.matchPct - a.matchPct;
+      return nameOf(a.exercise).localeCompare(nameOf(b.exercise), undefined, { sensitivity: 'base' });
+    })
+    .slice(0, limit);
 }

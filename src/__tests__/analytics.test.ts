@@ -4,10 +4,12 @@ import {
   dailyNutritionSeries,
   habitConsistencySeries,
   strengthProgressionByExercise,
+  trainingPeriodStats,
   trialSeries,
   weeklyTrainingSeries,
   wellbeingSeries,
 } from '../domain/analytics';
+import { SEED_EXERCISES } from '../domain/exercises';
 import type { BodyLog, CheckIn, FoodEntry, Habit, HabitLog, TrainingEntry, TrialResult, WaterLog } from '../domain/types';
 
 describe('analytics time-series', () => {
@@ -113,5 +115,57 @@ describe('analytics time-series', () => {
     const wb = wellbeingSeries(checkIns, '2026-11-29', 2);
     expect(wb[0]).toEqual({ date: '2026-11-28', sleep: undefined, mood: undefined, energy: undefined, stress: undefined, soreness: undefined });
     expect(wb[1]).toEqual({ date: '2026-11-29', sleep: 7.5, mood: 4, energy: 5, stress: 2, soreness: 3 });
+  });
+
+  test('trainingPeriodStats aggregates period totals and Red/Amber/Green muscle heat map', () => {
+    const entries: TrainingEntry[] = [
+      // 10 sets of bench press within last 7 days -> chest green, triceps amber/green
+      {
+        id: 'e1',
+        date: '2026-11-28',
+        exerciseId: 'ex:bench',
+        exerciseName: 'Barbell bench press',
+        kind: 'strength',
+        durationMin: 35,
+        kcal: 220,
+        sets: Array.from({ length: 10 }, () => ({ reps: 10, weightKg: 80 })),
+      },
+      // 4 sets of barbell curl within last 7 days -> biceps amber
+      {
+        id: 'e2',
+        date: '2026-11-29',
+        exerciseId: 'ex:curl-bb',
+        exerciseName: 'Barbell curl',
+        kind: 'strength',
+        durationMin: 15,
+        kcal: 85,
+        sets: Array.from({ length: 4 }, () => ({ reps: 10, weightKg: 30 })),
+      },
+      // Older entry (20 days ago) excluded from 7d, included in 30d
+      {
+        id: 'e3',
+        date: '2026-11-10',
+        exerciseId: 'ex:squat',
+        exerciseName: 'Barbell back squat',
+        kind: 'strength',
+        durationMin: 40,
+        kcal: 300,
+        sets: Array.from({ length: 5 }, () => ({ reps: 8, weightKg: 100 })),
+      },
+    ];
+
+    const stats7 = trainingPeriodStats(entries, SEED_EXERCISES, '2026-11-29', '7d');
+    expect(stats7.totalVolumeKg).toBe(10 * 10 * 80 + 4 * 10 * 30);
+    expect(stats7.totalKcal).toBe(305);
+    expect(stats7.totalSets).toBe(14);
+    expect(stats7.sessions).toBe(2);
+    expect(stats7.muscleHeat.find((m) => m.groupId === 'chest')?.status).toBe('green');
+    expect(stats7.muscleHeat.find((m) => m.groupId === 'biceps')?.status).toBe('amber');
+    expect(stats7.muscleHeat.find((m) => m.groupId === 'calves')?.status).toBe('red');
+
+    const stats30 = trainingPeriodStats(entries, SEED_EXERCISES, '2026-11-29', '30d');
+    expect(stats30.totalKcal).toBe(605);
+    expect(stats30.totalSets).toBe(19);
+    expect(stats30.sessions).toBe(3);
   });
 });

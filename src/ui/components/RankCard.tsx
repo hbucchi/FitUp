@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useRank } from '../../data/useRank';
 import { RANKS, THRESHOLDS, TIERS, label, rankName, tierBlurb, tierName } from '../../domain/xp';
 import { t } from '../../i18n';
@@ -5,11 +6,35 @@ import { RankImage } from './RankImage';
 
 const pts = (n: number) => (n < 10 ? n.toFixed(1) : Math.floor(n).toLocaleString());
 
-/** Training rank: points earned in the diary, the current rank and the road to the next. */
+const TIER_SYMBOLS = ['◈', '❖', '✦', '✧', '♛', '☀', '⚡'];
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+
+/** Training rank: current rank + single-line horizontally scrollable tier & level ladder. */
 export function RankCard() {
   const r = useRank();
-  const inTier = RANKS.filter((x) => x.tier === r.tier);
-  const firstInTier = RANKS.findIndex((x) => x.tier === r.tier);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const currentRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll horizontal strip so the user's current level is visible at the left edge
+  useEffect(() => {
+    const container = scrollRef.current;
+    const node = currentRef.current;
+    if (!container || !node) return;
+    const targetLeft = Math.max(0, node.offsetLeft - 12);
+    container.scrollTo({ left: targetLeft, behavior: 'auto' });
+  }, [r.index]);
+
+  // Group all 36 ranks into their 7 tiers with global indices
+  const groupedTiers = TIERS.map((_, ti) => {
+    const levels: { idx: number; name: string; at: number }[] = [];
+    RANKS.forEach((rk, idx) => {
+      if (rk.tier === ti) {
+        levels.push({ idx, name: label(rankName(idx, r.sex), r.sex), at: THRESHOLDS[idx] });
+      }
+    });
+    return { tierIndex: ti, title: label(tierName(ti, r.sex), r.sex), symbol: TIER_SYMBOLS[ti] ?? '✦', levels };
+  });
+
   return (
     <section className="card">
       <div className="row" style={{ gap: 14 }}>
@@ -20,6 +45,7 @@ export function RankCard() {
           <div className="tiny muted">{t(tierBlurb(r.tier, r.sex))}</div>
         </div>
       </div>
+
       {r.summary.idleDays >= 4 && (
         <div className={r.summary.drainToday > 0 ? 'error' : 'notice small'} style={{ marginTop: 12 }}>
           {r.summary.drainToday > 0
@@ -27,6 +53,7 @@ export function RankCard() {
             : t('{d} days without training — points start draining in {k} days.', { d: r.summary.idleDays, k: 8 - r.summary.idleDays })}
         </div>
       )}
+
       <div style={{ marginTop: 14 }}>
         <div className="row between tiny muted" style={{ marginBottom: 4 }}>
           <span className="num"><strong style={{ color: 'var(--ink)' }}>{pts(r.points)}</strong> {t('points')}</span>
@@ -35,25 +62,115 @@ export function RankCard() {
         <div className="bar" style={{ height: 10 }}>
           <span style={{ width: `${Math.min(1, r.toNext) * 100}%`, background: 'linear-gradient(90deg, var(--sea), var(--accent))' }} />
         </div>
-        <div className="row" style={{ justifyContent: 'space-between', marginTop: 6, flexWrap: 'wrap', gap: 4 }}>
-          {inTier.map((x, i) => {
-            const idx = firstInTier + i;
-            return (
-              <span key={x.name} className="tiny" title={`${THRESHOLDS[idx]} ${t('points')}`}
-                style={{ color: idx <= r.index ? 'var(--accent)' : 'var(--muted)', fontWeight: idx === r.index ? 700 : 400 }}>
-                {label(rankName(idx, r.sex), r.sex)}
-              </span>
-            );
-          })}
+      </div>
+
+      {/* Single-line horizontally scrollable Tier & Level ladder */}
+      <div style={{ marginTop: 14 }}>
+        <div className="row between tiny muted" style={{ marginBottom: 6 }}>
+          <span className="eyebrow">{t('Tiers & levels')}</span>
+          <span>{t('Scroll right →')}</span>
+        </div>
+        <div
+          ref={scrollRef}
+          style={{
+            display: 'flex',
+            alignItems: 'stretch',
+            gap: 10,
+            overflowX: 'auto',
+            paddingBottom: 8,
+            WebkitOverflowScrolling: 'touch',
+            scrollSnapType: 'x proximity',
+          }}
+        >
+          {groupedTiers.map((grp, gi) => (
+            <div key={grp.tierIndex} style={{ display: 'flex', alignItems: 'center', gap: 10, flexShrink: 0 }}>
+              {/* Tier separator with symbol */}
+              {gi > 0 && (
+                <div
+                  aria-hidden="true"
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                    padding: '0 2px',
+                    color: grp.tierIndex <= r.tier ? 'var(--accent)' : 'var(--muted)',
+                    opacity: grp.tierIndex <= r.tier ? 1 : 0.5,
+                  }}
+                >
+                  <span style={{ width: 1, height: 18, background: 'var(--line)' }} />
+                  <span style={{ fontSize: 15, lineHeight: 1 }}>{grp.symbol}</span>
+                  <span style={{ width: 1, height: 18, background: 'var(--line)' }} />
+                </div>
+              )}
+
+              {/* Tier container holding its levels */}
+              <div
+                style={{
+                  border: `1px solid ${grp.tierIndex === r.tier ? 'var(--accent)' : 'var(--line)'}`,
+                  borderRadius: 'var(--radius)',
+                  padding: '8px 10px',
+                  background: grp.tierIndex === r.tier ? 'color-mix(in srgb, var(--accent) 8%, var(--surface-2))' : 'var(--surface-2)',
+                  flexShrink: 0,
+                }}
+              >
+                <div className="row" style={{ gap: 5, marginBottom: 8 }}>
+                  <span style={{ color: grp.tierIndex <= r.tier ? 'var(--accent)' : 'var(--muted)', fontSize: 13 }}>{grp.symbol}</span>
+                  <span className="eyebrow" style={{ color: grp.tierIndex <= r.tier ? 'var(--ink)' : 'var(--muted)' }}>
+                    {ROMAN[grp.tierIndex]} · {grp.title}
+                  </span>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'stretch', gap: 8 }}>
+                  {grp.levels.map((lv) => {
+                    const isCurrent = lv.idx === r.index;
+                    const reached = lv.idx <= r.index;
+                    return (
+                      <div
+                        key={lv.idx}
+                        ref={isCurrent ? currentRef : undefined}
+                        style={{
+                          width: 76,
+                          flexShrink: 0,
+                          scrollSnapAlign: 'start',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'center',
+                          textAlign: 'center',
+                          padding: '6px 4px',
+                          borderRadius: 10,
+                          border: isCurrent ? '2px solid var(--accent)' : '1px solid transparent',
+                          background: isCurrent ? 'var(--surface)' : 'transparent',
+                          opacity: reached ? 1 : 0.46,
+                          filter: reached ? 'none' : 'grayscale(0.85)',
+                        }}
+                      >
+                        <RankImage index={lv.idx} tier={grp.tierIndex} sex={r.sex} size={46} />
+                        <div
+                          className="tiny"
+                          style={{
+                            marginTop: 5,
+                            fontWeight: isCurrent ? 700 : 500,
+                            color: isCurrent ? 'var(--accent)' : 'var(--ink)',
+                            lineHeight: 1.2,
+                          }}
+                        >
+                          {lv.name}
+                        </div>
+                        <div className="tiny muted num" style={{ fontSize: 10, marginTop: 2 }}>
+                          {isCurrent ? t('Current') : `${lv.at.toLocaleString()} pts`}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
-      <div className="row" style={{ justifyContent: 'space-between', marginTop: 14 }}>
-        {TIERS.map((_, ti) => (
-          <div key={ti} title={label(tierName(ti, r.sex), r.sex)} style={{ opacity: ti <= r.tier ? 1 : 0.35, filter: ti <= r.tier ? 'none' : 'grayscale(1)' }}>
-            <RankImage index={0} tier={ti} sex={r.sex} size={36} />
-          </div>
-        ))}
-      </div>
+
       <div className="grid2" style={{ marginTop: 12 }}>
         <div className="stat"><div className="k">{t('Last 7 days')}</div><div className="v num">+{pts(r.week)}</div></div>
         <div className="stat"><div className="k">{t('Tier')}</div><div className="v">{r.tier + 1} / {TIERS.length}</div></div>

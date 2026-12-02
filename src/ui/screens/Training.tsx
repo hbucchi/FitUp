@@ -1,14 +1,21 @@
 import { useMemo, useState } from 'react';
-import type { Exercise, ExerciseKind, TrialKind } from '../../domain/types';
+import type { Exercise, ExerciseKind, TrainingEntry, TrialKind } from '../../domain/types';
 import { TRIAL_KINDS } from '../../domain/types';
 import { prettyDate, todayISO } from '../../domain/dates';
 import { fmt } from '../../domain/nutrients';
 import { weeklyMuscleSets, workloadACWR } from '../../domain/weekly';
-import { strengthProgressionByExercise, trialSeries, weeklyTrainingSeries } from '../../domain/analytics';
+import {
+  strengthProgressionByExercise,
+  trainingPeriodStats,
+  trialSeries,
+  weeklyTrainingSeries,
+  type AnalyticsPeriod,
+} from '../../domain/analytics';
 import { uid, useStore } from '../../data/store';
 import { Sheet } from '../components/Sheet';
 import { IconPlus } from '../components/Icons';
 import { AreaLineChart, BarTrendChart, shortDateLabel, Sparkline } from '../components/Charts';
+import { BodyHeatMap } from '../components/BodyHeatMap';
 import { CustomExerciseForm, ExerciseList, TrainingLogSheet, useExercises } from './TrainingLog';
 import { CustomWorkoutSheet } from './CustomWorkoutSheet';
 import { TrainForDaySheet } from './TrainForDaySheet';
@@ -75,6 +82,8 @@ export function Training() {
   const [customOpen, setCustomOpen] = useState(false);
   const [trainForDayOpen, setTrainForDayOpen] = useState(false);
   const [openSession, setOpenSession] = useState<string | null>(null);
+  const [editingEntry, setEditingEntry] = useState<TrainingEntry | null>(null);
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<AnalyticsPeriod>('30d');
   const [selectedLift, setSelectedLift] = useState<string | null>(null);
   const [weeklyMetric, setWeeklyMetric] = useState<'hardSets' | 'minutes' | 'kcal' | 'sessions'>('minutes');
   const today = todayISO();
@@ -86,9 +95,13 @@ export function Training() {
   const next = planned
     .filter((x) => plan && x.planId === plan.id && x.date > today && x.status === 'planned')
     .sort((a, b) => a.date.localeCompare(b.date))[0];
-  const recent = [...entries].sort((a, b) => (b.date + (b.time ?? '')).localeCompare(a.date + (a.time ?? ''))).slice(0, 6);
+  const recent = [...entries].sort((a, b) => (b.date + (b.time ?? '')).localeCompare(a.date + (a.time ?? ''))).slice(0, 8);
 
-  // Analytics: weekly muscle sets, ACWR, strength e1RM progression & 8-week volume
+  // Analytics: period stats + body heat map, weekly muscle sets, ACWR, strength e1RM progression & 8-week volume
+  const periodStats = useMemo(
+    () => trainingPeriodStats(entries, exercises, today, analyticsPeriod),
+    [entries, exercises, today, analyticsPeriod],
+  );
   const muscleSets = useMemo(() => weeklyMuscleSets(entries, exercises, today), [entries, exercises, today]);
   const acwr = useMemo(() => workloadACWR(entries, today), [entries, today]);
   const strengthProg = useMemo(() => strengthProgressionByExercise(entries), [entries]);
@@ -176,6 +189,65 @@ export function Training() {
           )}
         </section>
       )}
+
+      <section className="card">
+        <div className="card-head">
+          <div>
+            <h2 className="h-section">{t('Training analytics')}</h2>
+            <div className="tiny muted">{t('Volume, calories & muscle coverage map')}</div>
+          </div>
+        </div>
+        <div className="chips" style={{ marginBottom: 12 }}>
+          {(
+            [
+              ['7d', t('7 days')],
+              ['30d', t('30 days')],
+              ['90d', t('90 days')],
+              ['all', t('All time')],
+            ] as const
+          ).map(([p, label]) => (
+            <button
+              key={p}
+              type="button"
+              className="chip"
+              style={{ padding: '4px 10px', fontSize: 12 }}
+              aria-pressed={analyticsPeriod === p}
+              onClick={() => setAnalyticsPeriod(p)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <div className="grid3" style={{ marginBottom: 14, gap: 8 }}>
+          <div className="stat">
+            <div className="k">{t('Volume')}</div>
+            <div className="v num">{fmt(periodStats.totalVolumeKg, 0)} kg</div>
+          </div>
+          <div className="stat">
+            <div className="k">{t('Calories')}</div>
+            <div className="v num">{fmt(periodStats.totalKcal, 0)} kcal</div>
+          </div>
+          <div className="stat">
+            <div className="k">{t('Sessions')}</div>
+            <div className="v num">{periodStats.sessions}</div>
+          </div>
+          <div className="stat">
+            <div className="k">{t('Sets')}</div>
+            <div className="v num">{periodStats.totalSets}</div>
+          </div>
+          <div className="stat">
+            <div className="k">{t('Minutes')}</div>
+            <div className="v num">{periodStats.totalMinutes} min</div>
+          </div>
+          <div className="stat">
+            <div className="k">{t('Avg / session')}</div>
+            <div className="v num">{periodStats.avgMinutes} min</div>
+          </div>
+        </div>
+
+        <BodyHeatMap muscleHeat={periodStats.muscleHeat} />
+      </section>
 
       {hasWeeklyData && (
         <section className="card">
@@ -337,15 +409,25 @@ export function Training() {
 
       {recent.length > 0 && (
         <section className="card flush">
-          <div className="meal-head"><h2 className="h-section">{t('Recent sessions')}</h2></div>
+          <div className="meal-head row between">
+            <h2 className="h-section">{t('Recent sessions')}</h2>
+            <span className="tiny muted">{t('Tap to edit')}</span>
+          </div>
           <ul className="list">
             {recent.map((tr) => (
-              <li key={tr.id} className="list-item">
-                <div className="main">
-                  <div className="title">{t(tr.exerciseName)}</div>
-                  <div className="sub">{prettyDate(tr.date)} · {describeTraining(tr)}{tr.sRpe ? ` · RPE ${tr.sRpe}` : ''}{tr.hrZone ? ` · Z${tr.hrZone}` : ''}</div>
-                </div>
-                <div className="kcal">{tr.kcal}</div>
+              <li key={tr.id}>
+                <button
+                  type="button"
+                  className="list-item"
+                  style={{ width: '100%', textAlign: 'left', background: 'none', border: 0, cursor: 'pointer' }}
+                  onClick={() => setEditingEntry(tr)}
+                >
+                  <div className="main">
+                    <div className="title">{t(tr.exerciseName)}</div>
+                    <div className="sub">{prettyDate(tr.date)} · {describeTraining(tr)}{tr.sRpe ? ` · RPE ${tr.sRpe}` : ''}{tr.hrZone ? ` · Z${tr.hrZone}` : ''}</div>
+                  </div>
+                  <div className="kcal">{tr.kcal}</div>
+                </button>
               </li>
             ))}
           </ul>
@@ -371,6 +453,7 @@ export function Training() {
         />
       )}
       {picked && <TrainingLogSheet date={todayISO()} exercise={picked} onClose={() => setPicked(null)} />}
+      {editingEntry && <TrainingLogSheet date={editingEntry.date} entry={editingEntry} onClose={() => setEditingEntry(null)} />}
       {trialOpen && <TrialSheet onClose={() => setTrialOpen(false)} />}
       {creating && (
         <Sheet title={t('New exercise')} onClose={() => setCreating(false)}>

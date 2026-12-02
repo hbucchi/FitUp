@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { StrengthSet, TrainingEntry } from '../../domain/types';
 import {
   coverageForExercises,
+  EQUIPMENT_FILTERS,
   MUSCLE_GROUPS,
   rankExercisesForGroups,
+  suggestReplacements,
   type MuscleGroupId,
 } from '../../domain/muscles';
 import { estimateActivity } from '../../domain/energy';
@@ -53,8 +55,19 @@ export function TrainForDaySheet({
 }) {
   const exercises = useExercises();
   const history = useStore((s) => s.trainingEntries);
-  const weightKgUser = useStore((s) => s.profile?.weightKg ?? 75);
+  const profile = useStore((s) => s.profile);
+  const setProfile = useStore((s) => s.setProfile);
+  const weightKgUser = profile?.weightKg ?? 75;
+  const excludedEquipment = profile?.excludedEquipment ?? [];
+  const toggleEquipment = (eq: string) => {
+    if (!profile) return;
+    const next = excludedEquipment.includes(eq)
+      ? excludedEquipment.filter((x) => x !== eq)
+      : [...excludedEquipment, eq];
+    setProfile({ ...profile, excludedEquipment: next });
+  };
   const addTraining = useStore((s) => s.addTraining);
+  const updateTraining = useStore((s) => s.updateTraining);
 
   // ── Setup state ──────────────────────────────────────────────
   const [stage, setStage] = useState<Stage>('setup');
@@ -79,6 +92,9 @@ export function TrainForDaySheet({
   const [logWeight, setLogWeight] = useState<number>(0);
   const [completedByEx, setCompletedByEx] = useState<Record<number, StrengthSet[]>>({});
   const [totalWorkoutSec, setTotalWorkoutSec] = useState(0);
+  const [showSwap, setShowSwap] = useState(false);
+  const [editingSet, setEditingSet] = useState<{ exIdx: number; setIdx: number; reps: number; weightKg: number } | null>(null);
+  const [savedEntries, setSavedEntries] = useState<Record<number, TrainingEntry>>({});
 
   const beepedRef = useRef(false);
 
@@ -107,8 +123,8 @@ export function TrainForDaySheet({
     [selectedIds, selectedGroups, groupById],
   );
   const ranked = useMemo(
-    () => rankExercisesForGroups(exercises, selectedGroups, selectedIds, (e) => t(e.name)),
-    [exercises, selectedGroups, selectedIds],
+    () => rankExercisesForGroups(exercises, selectedGroups, selectedIds, (e) => t(e.name), excludedEquipment),
+    [exercises, selectedGroups, selectedIds, excludedEquipment],
   );
   const topBenefit = useMemo(
     () => ranked.find((r) => !selectedIds.includes(r.exercise.id))?.benefitScore ?? 0,
@@ -233,6 +249,7 @@ export function TrainForDaySheet({
 
     // Final set of final exercise -> persist all TrainingEntries
     const time = nowHHMM();
+    const persisted: Record<number, TrainingEntry> = {};
     picked.forEach((item, idx) => {
       const sets = updated[idx] ?? [];
       if (!sets.length) return;
@@ -254,8 +271,48 @@ export function TrainForDaySheet({
         netKcal,
       };
       addTraining(entry);
+      persisted[idx] = entry;
     });
+    setSavedEntries(persisted);
     setStage('summary');
+  };
+
+  const swapCurrentExercise = (newExerciseId: string) => {
+    setPicked((prev) =>
+      prev.map((item, i) => (i === exIdx ? { ...item, exerciseId: newExerciseId } : item)),
+    );
+    const prevWeight = lastWeightByEx.get(newExerciseId) ?? 0;
+    setLogWeight(prevWeight);
+    setShowSwap(false);
+  };
+
+  const saveEditedSet = () => {
+    if (!editingSet) return;
+    const { exIdx: targetEx, setIdx: targetSet, reps, weightKg } = editingSet;
+    const nextReps = Math.max(0, Math.round(reps));
+    const nextWeight = Math.max(0, Math.round(weightKg * 10) / 10);
+    const nextSets = (completedByEx[targetEx] ?? []).map((s, i) =>
+      i === targetSet ? { ...s, reps: nextReps, weightKg: nextWeight } : s,
+    );
+    setCompletedByEx((prev) => ({ ...prev, [targetEx]: nextSets }));
+
+    // If already persisted in summary stage, update the stored TrainingEntry & recalculate kcal
+    const existing = savedEntries[targetEx];
+    if (existing) {
+      const ex = byId.get(existing.exerciseId);
+      if (ex) {
+        const { kcal, netKcal } = estimateActivity({
+          exercise: ex,
+          minutes: existing.durationMin,
+          weightKg: weightKgUser,
+          sets: nextSets,
+        });
+        const updatedEntry: TrainingEntry = { ...existing, sets: nextSets, kcal, netKcal };
+        updateTraining(updatedEntry);
+        setSavedEntries((prev) => ({ ...prev, [targetEx]: updatedEntry }));
+      }
+    }
+    setEditingSet(null);
   };
 
   // ── Render: Setup ────────────────────────────────────────────
@@ -384,6 +441,37 @@ export function TrainForDaySheet({
             </div>
           </div>
 
+          {/* Avoid equipment filter */}
+          <div>
+            <div className="row between" style={{ marginBottom: 6 }}>
+              <div className="eyebrow">{t('Avoid equipment')}</div>
+              {excludedEquipment.length > 0 && (
+                <button
+                  type="button"
+                  className="btn ghost tiny"
+                  style={{ minHeight: 0, padding: '2px 6px' }}
+                  onClick={() => profile && setProfile({ ...profile, excludedEquipment: [] })}
+                >
+                  {t('Clear')}
+                </button>
+              )}
+            </div>
+            <div className="chips" style={{ gap: 5 }}>
+              {EQUIPMENT_FILTERS.map((eq) => (
+                <button
+                  key={eq}
+                  type="button"
+                  className="chip"
+                  style={{ padding: '3px 9px', fontSize: 12 }}
+                  aria-pressed={excludedEquipment.includes(eq)}
+                  onClick={() => toggleEquipment(eq)}
+                >
+                  {excludedEquipment.includes(eq) ? '✕ ' : ''}{t(eq)}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Exercise Picker (most beneficial first, alphabetical on ties) */}
           <div>
             <div className="row between" style={{ marginBottom: 6 }}>
@@ -494,11 +582,55 @@ export function TrainForDaySheet({
 
           {/* Exercise Title Card */}
           <div className="card" style={{ marginBottom: 0, textAlign: 'center' }}>
-            <div className="h-display" style={{ fontSize: 22 }}>{t(currentExercise.name)}</div>
+            <div className="row between" style={{ alignItems: 'center', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+              <div className="h-display" style={{ fontSize: 22 }}>{t(currentExercise.name)}</div>
+              <button
+                type="button"
+                className="chip"
+                style={{ padding: '3px 9px', fontSize: 11.5 }}
+                aria-pressed={showSwap}
+                onClick={() => setShowSwap((s) => !s)}
+              >
+                {t('Swap')}
+              </button>
+            </div>
             <div className="small muted" style={{ marginTop: 4 }}>
               {t('Target: {r} reps', { r: targetReps })}
               {currentExercise.equipment ? ` · ${t(currentExercise.equipment)}` : ''}
             </div>
+
+            {showSwap && (
+              <div style={{ marginTop: 10, padding: 10, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)', textAlign: 'left' }}>
+                <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Avoid equipment')}</div>
+                <div className="chips" style={{ marginBottom: 8, gap: 4 }}>
+                  {EQUIPMENT_FILTERS.map((eq) => (
+                    <button
+                      key={eq}
+                      type="button"
+                      className="chip"
+                      style={{ padding: '2px 8px', fontSize: 11.5 }}
+                      aria-pressed={excludedEquipment.includes(eq)}
+                      onClick={() => toggleEquipment(eq)}
+                    >
+                      {excludedEquipment.includes(eq) ? '✕ ' : ''}{t(eq)}
+                    </button>
+                  ))}
+                </div>
+                <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Muscle-matched replacements')}</div>
+                <div className="chips" style={{ gap: 6 }}>
+                  {suggestReplacements(currentExercise.id, exercises, excludedEquipment, (x) => t(x.name), 6).map((alt) => (
+                    <button
+                      key={alt.exercise.id}
+                      type="button"
+                      className="chip"
+                      onClick={() => swapCurrentExercise(alt.exercise.id)}
+                    >
+                      {t(alt.exercise.name)} · <span className="num muted">{alt.matchPct}%</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Phase A: Ready to start exercise */}
             {phase === 'ready-exercise' && (
@@ -647,18 +779,67 @@ export function TrainForDaySheet({
           {/* Completed sets for current exercise */}
           {doneSets.length > 0 && (
             <div className="card" style={{ marginBottom: 0 }}>
-              <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Completed sets')}</div>
+              <div className="row between" style={{ marginBottom: 6 }}>
+                <div className="eyebrow">{t('Completed sets')}</div>
+                <span className="tiny muted">{t('Tap to edit')}</span>
+              </div>
               <ul className="list">
-                {doneSets.map((s, i) => (
-                  <li key={i} className="row between tiny" style={{ padding: '5px 0', borderTop: i === 0 ? 0 : '1px solid var(--line)' }}>
-                    <span className="num" style={{ fontWeight: 600 }}>
-                      #{i + 1} · {s.reps} × {fmt(s.weightKg, 1)} kg
-                    </span>
-                    <span className="muted num">
-                      {mmss(s.workSec ?? 0)} · {s.fullyRested ? t('Fully rested') : t('rest {t}', { t: mmss(s.restBeforeSec ?? 0) })}
-                    </span>
-                  </li>
-                ))}
+                {doneSets.map((s, i) => {
+                  const isEditing = editingSet?.exIdx === exIdx && editingSet?.setIdx === i;
+                  return (
+                    <li key={i} style={{ padding: '6px 0', borderTop: i === 0 ? 0 : '1px solid var(--line)' }}>
+                      {isEditing ? (
+                        <div className="stack" style={{ gap: 6 }}>
+                          <div className="grid2" style={{ gap: 8 }}>
+                            <label className="tiny muted">
+                              {t('Reps')}
+                              <input
+                                className="input num"
+                                type="number"
+                                inputMode="numeric"
+                                min={0}
+                                value={editingSet.reps}
+                                onChange={(e) => setEditingSet({ ...editingSet, reps: Number(e.target.value) || 0 })}
+                                style={{ minHeight: 34, padding: '4px 8px', marginTop: 2 }}
+                              />
+                            </label>
+                            <label className="tiny muted">
+                              {t('Weight (kg)')}
+                              <input
+                                className="input num"
+                                type="number"
+                                inputMode="decimal"
+                                step="any"
+                                min={0}
+                                value={editingSet.weightKg}
+                                onChange={(e) => setEditingSet({ ...editingSet, weightKg: Number(e.target.value) || 0 })}
+                                style={{ minHeight: 34, padding: '4px 8px', marginTop: 2 }}
+                              />
+                            </label>
+                          </div>
+                          <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                            <button type="button" className="btn ghost tiny" style={{ minHeight: 0, padding: '3px 8px' }} onClick={() => setEditingSet(null)}>{t('Cancel')}</button>
+                            <button type="button" className="btn primary tiny" style={{ minHeight: 0, padding: '3px 10px' }} onClick={saveEditedSet}>{t('Save')}</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="row between tiny"
+                          style={{ width: '100%', background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit' }}
+                          onClick={() => setEditingSet({ exIdx, setIdx: i, reps: s.reps, weightKg: s.weightKg })}
+                        >
+                          <span className="num" style={{ fontWeight: 600 }}>
+                            #{i + 1} · {s.reps} × {fmt(s.weightKg, 1)} kg
+                          </span>
+                          <span className="muted num">
+                            {mmss(s.workSec ?? 0)} · {s.fullyRested ? t('Fully rested') : t('rest {t}', { t: mmss(s.restBeforeSec ?? 0) })}
+                          </span>
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           )}
@@ -689,19 +870,68 @@ export function TrainForDaySheet({
           const sets = completedByEx[idx] ?? [];
           if (!ex || !sets.length) return null;
           return (
-            <div key={item.exerciseId} className="card" style={{ marginBottom: 0 }}>
-              <div style={{ fontWeight: 700, marginBottom: 6 }}>{t(ex.name)}</div>
+            <div key={`${item.exerciseId}-${idx}`} className="card" style={{ marginBottom: 0 }}>
+              <div className="row between" style={{ marginBottom: 6 }}>
+                <div style={{ fontWeight: 700 }}>{t(ex.name)}</div>
+                <span className="tiny muted">{t('Tap to edit')}</span>
+              </div>
               <ul className="list">
-                {sets.map((s, i) => (
-                  <li key={i} className="row between tiny" style={{ padding: '5px 0', borderTop: i === 0 ? 0 : '1px solid var(--line)' }}>
-                    <span className="num" style={{ fontWeight: 600 }}>
-                      #{i + 1} · {s.reps} × {fmt(s.weightKg, 1)} kg
-                    </span>
-                    <span className="muted num">
-                      {t('work {t}', { t: mmss(s.workSec ?? 0) })} · {s.fullyRested ? t('Fully rested') : t('rest {t}', { t: mmss(s.restBeforeSec ?? 0) })}
-                    </span>
-                  </li>
-                ))}
+                {sets.map((s, i) => {
+                  const isEditing = editingSet?.exIdx === idx && editingSet?.setIdx === i;
+                  return (
+                    <li key={i} style={{ padding: '6px 0', borderTop: i === 0 ? 0 : '1px solid var(--line)' }}>
+                      {isEditing ? (
+                        <div className="stack" style={{ gap: 6 }}>
+                          <div className="grid2" style={{ gap: 8 }}>
+                            <label className="tiny muted">
+                              {t('Reps')}
+                              <input
+                                className="input num"
+                                type="number"
+                                inputMode="numeric"
+                                min={0}
+                                value={editingSet.reps}
+                                onChange={(e) => setEditingSet({ ...editingSet, reps: Number(e.target.value) || 0 })}
+                                style={{ minHeight: 34, padding: '4px 8px', marginTop: 2 }}
+                              />
+                            </label>
+                            <label className="tiny muted">
+                              {t('Weight (kg)')}
+                              <input
+                                className="input num"
+                                type="number"
+                                inputMode="decimal"
+                                step="any"
+                                min={0}
+                                value={editingSet.weightKg}
+                                onChange={(e) => setEditingSet({ ...editingSet, weightKg: Number(e.target.value) || 0 })}
+                                style={{ minHeight: 34, padding: '4px 8px', marginTop: 2 }}
+                              />
+                            </label>
+                          </div>
+                          <div className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>
+                            <button type="button" className="btn ghost tiny" style={{ minHeight: 0, padding: '3px 8px' }} onClick={() => setEditingSet(null)}>{t('Cancel')}</button>
+                            <button type="button" className="btn primary tiny" style={{ minHeight: 0, padding: '3px 10px' }} onClick={saveEditedSet}>{t('Save')}</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          className="row between tiny"
+                          style={{ width: '100%', background: 'none', border: 0, padding: 0, cursor: 'pointer', color: 'inherit' }}
+                          onClick={() => setEditingSet({ exIdx: idx, setIdx: i, reps: s.reps, weightKg: s.weightKg })}
+                        >
+                          <span className="num" style={{ fontWeight: 600 }}>
+                            #{i + 1} · {s.reps} × {fmt(s.weightKg, 1)} kg
+                          </span>
+                          <span className="muted num">
+                            {t('work {t}', { t: mmss(s.workSec ?? 0) })} · {s.fullyRested ? t('Fully rested') : t('rest {t}', { t: mmss(s.restBeforeSec ?? 0) })}
+                          </span>
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           );

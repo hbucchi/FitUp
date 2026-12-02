@@ -2,6 +2,7 @@ import type { BodyLog, CheckIn, FoodEntry, Habit, HabitLog, TrainingEntry, Trial
 import { addDays } from './programs';
 import { startOfWeek } from './reschedule';
 import { rollingWeightAverage } from './metrics';
+import { MUSCLE_GROUPS, PART_BY_ID, musclesForExercise, type MuscleGroupId, type MusclePartId } from './muscles';
 
 export interface DailyNutritionPoint {
   date: string;
@@ -263,4 +264,132 @@ export function wellbeingSeries(checkIns: CheckIn[], endDate: string, days = 14)
       soreness: c?.soreness,
     };
   });
+}
+
+export type AnalyticsPeriod = '7d' | '30d' | '90d' | 'all';
+export type MuscleHeatStatus = 'red' | 'amber' | 'green';
+
+export interface MuscleHeatEntry {
+  groupId: MuscleGroupId;
+  label: string;
+  effectiveSets: number;
+  targetSets: number;
+  status: MuscleHeatStatus;
+  lastDate?: string;
+}
+
+export interface TrainingPeriodSummary {
+  period: AnalyticsPeriod;
+  sessions: number;
+  activeDays: number;
+  totalSets: number;
+  totalReps: number;
+  totalVolumeKg: number;
+  totalKcal: number;
+  totalMinutes: number;
+  avgMinutes: number;
+  muscleHeat: MuscleHeatEntry[];
+}
+
+/**
+ * Aggregate training statistics (volume, calories, sets, sessions, duration) and
+ * Red / Amber / Green muscle-group coverage over a chosen period (7d, 30d, 90d, or all).
+ */
+export function trainingPeriodStats(
+  entries: TrainingEntry[],
+  exercises: { id: string; group: string }[],
+  today: string,
+  period: AnalyticsPeriod,
+): TrainingPeriodSummary {
+  const days = period === '7d' ? 7 : period === '30d' ? 30 : period === '90d' ? 90 : undefined;
+  const from = days ? addDays(today, -(days - 1)) : undefined;
+  const filtered = entries.filter((e) => e.date <= today && (!from || e.date >= from));
+
+  const groupById = new Map(exercises.map((e) => [e.id, e.group]));
+  const sessionKeys = new Set<string>();
+  const activeDates = new Set<string>();
+  let totalSets = 0;
+  let totalReps = 0;
+  let totalVolumeKg = 0;
+  let totalKcal = 0;
+  let totalMinutes = 0;
+
+  const effSetsByGroup = new Map<MuscleGroupId, number>();
+  const lastDateByGroup = new Map<MuscleGroupId, string>();
+
+  for (const tr of filtered) {
+    activeDates.add(tr.date);
+    sessionKeys.add(tr.planSessionId ?? `${tr.date}:${tr.kind}`);
+    totalKcal += tr.kcal;
+    totalMinutes += tr.durationMin;
+
+    if (tr.kind === 'strength' && tr.sets?.length) {
+      const setCount = tr.sets.length;
+      totalSets += setCount;
+      for (const s of tr.sets) {
+        totalReps += s.reps;
+        totalVolumeKg += s.reps * s.weightKg;
+      }
+
+      const em = musclesForExercise(tr.exerciseId, groupById.get(tr.exerciseId));
+      // Credit each muscle group by the highest activation tier this exercise gives it (high=1.0, med=0.5, low=0.2)
+      const groupCredit = new Map<MuscleGroupId, number>();
+      const apply = (parts: MusclePartId[], w: number) => {
+        for (const pid of parts) {
+          const g = PART_BY_ID.get(pid)?.group;
+          if (g && (groupCredit.get(g) ?? 0) < w) groupCredit.set(g, w);
+        }
+      };
+      apply(em.high, 1.0);
+      apply(em.medium, 0.5);
+      apply(em.low, 0.2);
+
+      for (const [g, w] of groupCredit.entries()) {
+        effSetsByGroup.set(g, (effSetsByGroup.get(g) ?? 0) + setCount * w);
+        const prev = lastDateByGroup.get(g);
+        if (!prev || tr.date > prev) lastDateByGroup.set(g, tr.date);
+      }
+    }
+  }
+
+  // Weeks spanned for scaling green/amber thresholds (~6 effective sets/week = properly worked)
+  let weeksSpan = days ? days / 7 : 4;
+  if (!days && filtered.length > 0) {
+    const earliest = filtered.reduce((min, e) => (e.date < min ? e.date : min), filtered[0].date);
+    const diffDays = Math.max(7, Math.round((Date.parse(today) - Date.parse(earliest)) / 86400000) + 1);
+    weeksSpan = diffDays / 7;
+  }
+  const targetSets = Math.max(4, Math.round(weeksSpan * 6));
+
+  const muscleHeat: MuscleHeatEntry[] = MUSCLE_GROUPS.map((g) => {
+    const raw = effSetsByGroup.get(g.id) ?? 0;
+    const effectiveSets = Math.round(raw * 10) / 10;
+    const status: MuscleHeatStatus =
+      effectiveSets >= targetSets
+        ? 'green'
+        : effectiveSets >= targetSets * 0.35
+          ? 'amber'
+          : 'red';
+    return {
+      groupId: g.id,
+      label: g.label,
+      effectiveSets,
+      targetSets,
+      status,
+      lastDate: lastDateByGroup.get(g.id),
+    };
+  });
+
+  return {
+    period,
+    sessions: sessionKeys.size,
+    activeDays: activeDates.size,
+    totalSets,
+    totalReps,
+    totalVolumeKg: Math.round(totalVolumeKg),
+    totalKcal: Math.round(totalKcal),
+    totalMinutes: Math.round(totalMinutes),
+    avgMinutes: sessionKeys.size > 0 ? Math.round(totalMinutes / sessionKeys.size) : 0,
+    muscleHeat,
+  };
 }

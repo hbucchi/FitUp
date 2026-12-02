@@ -7,7 +7,8 @@ import { prettyDate, todayISO, nowHHMM } from '../../domain/dates';
 import { fmt } from '../../domain/nutrients';
 import { uid, useStore } from '../../data/store';
 import { Sheet } from '../components/Sheet';
-import { useExercises } from './TrainingLog';
+import { TrainingLogSheet, useExercises } from './TrainingLog';
+import { EQUIPMENT_FILTERS, suggestReplacements } from '../../domain/muscles';
 import { t, tTitle } from '../../i18n';
 
 const restLabel = (sec: number) => (sec >= 120 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')} min` : `${sec} s`);
@@ -84,7 +85,17 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
   const symptoms = useStore((s) => s.symptoms ?? []);
   const exerciseNotes = useStore((s) => s.exerciseNotes ?? {});
   const setExerciseNote = useStore((s) => s.setExerciseNote);
-  const weightKg = useStore((s) => s.profile?.weightKg ?? 75);
+  const profile = useStore((s) => s.profile);
+  const setProfile = useStore((s) => s.setProfile);
+  const weightKg = profile?.weightKg ?? 75;
+  const excludedEquipment = profile?.excludedEquipment ?? [];
+  const toggleEquipment = (eq: string) => {
+    if (!profile) return;
+    const next = excludedEquipment.includes(eq)
+      ? excludedEquipment.filter((x) => x !== eq)
+      : [...excludedEquipment, eq];
+    setProfile({ ...profile, excludedEquipment: next });
+  };
   const addTraining = useStore((s) => s.addTraining);
   const updateSessions = useStore((s) => s.updateSessions);
   const library = useExercises();
@@ -144,6 +155,7 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
   const [swapFor, setSwapFor] = useState<string | null>(null);
   const [openCue, setOpenCue] = useState<Record<string, boolean>>({});
   const [sRpe, setSRpe] = useState<number | undefined>(undefined);
+  const [editingEntry, setEditingEntry] = useState<TrainingEntry | null>(null);
 
   if (!session) return null;
   const done = session.status === 'done';
@@ -270,15 +282,23 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
 
         {done ? (
           <>
-            <div className="notice">{t('Completed')}</div>
+            <div className="notice">{t('Completed')} · <span className="tiny muted">{t('Tap an exercise to edit reps or weight')}</span></div>
             <div className="card flush">
               <ul className="list">
                 {logged.map((tr) => (
-                  <li key={tr.id} className="list-item">
-                    <div className="main">
-                      <div className="title">{t(tr.exerciseName)}</div>
-                      <div className="sub">{tr.sets?.length ? tr.sets.map((s) => `${s.reps}${s.weightKg ? ` × ${fmt(s.weightKg)} kg` : ''}${s.rir != null ? ` (RIR ${s.rir})` : ''}`).join(' · ') : `${tr.durationMin} min`}</div>
-                    </div>
+                  <li key={tr.id}>
+                    <button
+                      type="button"
+                      className="list-item"
+                      style={{ width: '100%', textAlign: 'left', background: 'none', border: 0, cursor: 'pointer' }}
+                      onClick={() => setEditingEntry(tr)}
+                    >
+                      <div className="main">
+                        <div className="title">{t(tr.exerciseName)}</div>
+                        <div className="sub">{tr.sets?.length ? tr.sets.map((s) => `${s.reps}${s.weightKg ? ` × ${fmt(s.weightKg)} kg` : ''}${s.rir != null ? ` (RIR ${s.rir})` : ''}`).join(' · ') : `${tr.durationMin} min`}</div>
+                      </div>
+                      <span className="tiny muted">{t('Edit')}</span>
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -291,7 +311,8 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
               const exMeta = library.find((x) => x.id === e.exerciseId);
               const hint = !timed(e) ? doubleProgressionHint(prev?.sets, e.repsMin, e.repsMax, e.rir, e.kind === 'isolation') : undefined;
               const painMatch = exMeta ? recentPain.find((sym) => affectedMuscleGroups(sym.bodyPart).includes(exMeta.group)) : undefined;
-              const alts = exMeta ? library.filter((x) => x.kind === exMeta.kind && x.group === exMeta.group && x.id !== exMeta.id).slice(0, 8) : [];
+              const isExcludedEq = Boolean(exMeta?.equipment && excludedEquipment.includes(exMeta.equipment));
+              const alts = suggestReplacements(e.exerciseId, library, excludedEquipment, (x) => t(x.name), 6);
               const topW = Math.max(...(sets[e.exerciseId] ?? []).map((s) => s.weightKg), 0);
               const plates = exMeta?.equipment === 'Barbell' && topW >= 25 ? barbellPlates(topW) : [];
 
@@ -300,7 +321,10 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
                   <div className="row between" style={{ alignItems: 'flex-start', gap: 8 }}>
                     <div>
                       <div style={{ fontWeight: 600 }}>{t(e.name)}</div>
-                      <div className="tiny muted" style={{ marginBottom: 6 }}>{prescription(e)}</div>
+                      <div className="tiny muted" style={{ marginBottom: 6 }}>
+                        {prescription(e)}
+                        {exMeta?.equipment ? ` · ${t(exMeta.equipment)}` : ''}
+                      </div>
                     </div>
                     <div className="row" style={{ gap: 2 }}>
                       {!timed(e) && (
@@ -316,6 +340,12 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
                     </div>
                   </div>
 
+                  {isExcludedEq && (
+                    <div className="tiny" style={{ color: 'var(--accent)', marginBottom: 6 }}>
+                      {t('Uses avoided equipment ({eq}) — tap Swap for a muscle-matched alternative.', { eq: t(exMeta!.equipment!) })}
+                    </div>
+                  )}
+
                   {painMatch && (
                     <div className="tiny" style={{ color: 'var(--danger)', marginBottom: 6 }}>
                       {t('{part} pain logged recently — use a pain-free range or swap.', { part: painMatch.bodyPart! })}
@@ -323,12 +353,27 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
                   )}
 
                   {swapFor === e.exerciseId && (
-                    <div style={{ marginBottom: 8, padding: 8, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
-                      <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Swap exercise')}</div>
-                      <div className="chips">
+                    <div style={{ marginBottom: 8, padding: 10, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+                      <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Avoid equipment')}</div>
+                      <div className="chips" style={{ marginBottom: 8, gap: 4 }}>
+                        {EQUIPMENT_FILTERS.map((eq) => (
+                          <button
+                            key={eq}
+                            type="button"
+                            className="chip"
+                            style={{ padding: '2px 8px', fontSize: 11.5 }}
+                            aria-pressed={excludedEquipment.includes(eq)}
+                            onClick={() => toggleEquipment(eq)}
+                          >
+                            {excludedEquipment.includes(eq) ? '✕ ' : ''}{t(eq)}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Muscle-matched replacements')}</div>
+                      <div className="chips" style={{ gap: 6 }}>
                         {alts.map((alt) => (
-                          <button key={alt.id} type="button" className="chip" onClick={() => swapExercise(e.exerciseId, alt.id)}>
-                            {t(alt.name)}
+                          <button key={alt.exercise.id} type="button" className="chip" onClick={() => swapExercise(e.exerciseId, alt.exercise.id)}>
+                            {t(alt.exercise.name)} · <span className="num muted">{alt.matchPct}%</span>
                           </button>
                         ))}
                       </div>
@@ -422,6 +467,13 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
           </>
         )}
       </div>
+      {editingEntry && (
+        <TrainingLogSheet
+          date={editingEntry.date}
+          entry={editingEntry}
+          onClose={() => setEditingEntry(null)}
+        />
+      )}
     </Sheet>
   );
 }

@@ -39,6 +39,8 @@ export interface Profile {
   cycleStarts?: string[];
   /** Available gym equipment for exercise swaps (empty = all equipment). */
   equipment?: string[];
+  /** Equipment the user wants to avoid (filtered out & auto-replaced in workouts). */
+  excludedEquipment?: string[];
   /** Optional YYYY-MM-DD until which rank inactivity drain is paused (injury/illness/vacation). */
   rankPauseUntil?: string;
   /** Optional local reminder settings (water & substances). */

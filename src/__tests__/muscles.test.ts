@@ -6,6 +6,7 @@ import {
   EXERCISE_MUSCLE_MATRIX,
   MUSCLE_GROUPS,
   rankExercisesForGroups,
+  suggestReplacements,
 } from '../domain/muscles';
 
 describe('muscle x exercise matrix (3-tier intensity + benefit ranking)', () => {
@@ -84,5 +85,20 @@ describe('muscle x exercise matrix (3-tier intensity + benefit ranking)', () => 
       expect(calfCov.parts.find((x) => x.part.id === 'gastrocnemius')?.level).toBe('high');
       expect(calfCov.parts.find((x) => x.part.id === 'soleus')?.level).toBe('high');
     }
+  });
+
+  test('rankExercisesForGroups excludes exercises using avoided equipment', () => {
+    const withoutMachines = rankExercisesForGroups(SEED_EXERCISES, ['quads'], [], undefined, ['Machine']);
+    expect(withoutMachines.length).toBeGreaterThan(0);
+    expect(withoutMachines.every((r) => r.exercise.equipment !== 'Machine')).toBe(true);
+  });
+
+  test('suggestReplacements proposes muscle-matched free-weight alternatives when Machine is avoided', () => {
+    const alts = suggestReplacements('ex:leg-press', SEED_EXERCISES, ['Machine']);
+    expect(alts.length).toBeGreaterThan(0);
+    expect(alts.every((a) => a.exercise.equipment !== 'Machine')).toBe(true);
+    expect(alts.every((a) => a.exercise.id !== 'ex:leg-press')).toBe(true);
+    // Top replacements for Leg press should be high-similarity quad/glute exercises
+    expect(alts[0].matchPct).toBeGreaterThanOrEqual(70);
   });
 });

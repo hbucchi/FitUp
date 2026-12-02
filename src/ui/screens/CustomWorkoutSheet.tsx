@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import type { PlannedExercise, PlannedSession } from '../../domain/types';
 import {
   coverageForExercises,
+  EQUIPMENT_FILTERS,
   MUSCLE_GROUPS,
   rankExercisesForGroups,
   type MuscleGroupId,
@@ -27,6 +28,16 @@ export function CustomWorkoutSheet({
   onStart: (sessionId: string) => void;
 }) {
   const exercises = useExercises();
+  const profile = useStore((s) => s.profile);
+  const setProfile = useStore((s) => s.setProfile);
+  const excludedEquipment = profile?.excludedEquipment ?? [];
+  const toggleEquipment = (eq: string) => {
+    if (!profile) return;
+    const next = excludedEquipment.includes(eq)
+      ? excludedEquipment.filter((x) => x !== eq)
+      : [...excludedEquipment, eq];
+    setProfile({ ...profile, excludedEquipment: next });
+  };
   const addPlannedSession = useStore((s) => s.addPlannedSession);
   const [selectedGroups, setSelectedGroups] = useState<MuscleGroupId[]>(['biceps']);
   const [picked, setPicked] = useState<PickedItem[]>([]);
@@ -47,8 +58,8 @@ export function CustomWorkoutSheet({
   );
 
   const ranked = useMemo(
-    () => rankExercisesForGroups(exercises, selectedGroups, selectedIds, (e) => t(e.name)),
-    [exercises, selectedGroups, selectedIds],
+    () => rankExercisesForGroups(exercises, selectedGroups, selectedIds, (e) => t(e.name), excludedEquipment),
+    [exercises, selectedGroups, selectedIds, excludedEquipment],
   );
   const topBenefit = useMemo(
     () => ranked.find((r) => !selectedIds.includes(r.exercise.id))?.benefitScore ?? 0,
@@ -211,6 +222,37 @@ export function CustomWorkoutSheet({
                 onClick={() => toggleGroup(g.id)}
               >
                 {t(g.label)}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Avoid equipment filter */}
+        <div>
+          <div className="row between" style={{ marginBottom: 6 }}>
+            <div className="eyebrow">{t('Avoid equipment')}</div>
+            {excludedEquipment.length > 0 && (
+              <button
+                type="button"
+                className="btn ghost tiny"
+                style={{ minHeight: 0, padding: '2px 6px' }}
+                onClick={() => profile && setProfile({ ...profile, excludedEquipment: [] })}
+              >
+                {t('Clear')}
+              </button>
+            )}
+          </div>
+          <div className="chips" style={{ gap: 5 }}>
+            {EQUIPMENT_FILTERS.map((eq) => (
+              <button
+                key={eq}
+                type="button"
+                className="chip"
+                style={{ padding: '3px 9px', fontSize: 12 }}
+                aria-pressed={excludedEquipment.includes(eq)}
+                onClick={() => toggleEquipment(eq)}
+              >
+                {excludedEquipment.includes(eq) ? '✕ ' : ''}{t(eq)}
               </button>
             ))}
           </div>
