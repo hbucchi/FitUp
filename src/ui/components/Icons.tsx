@@ -29,8 +29,13 @@ export const IconPlus = (p: SVGProps<SVGSVGElement>) => (
 export const IconClose = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><path d="M6 6l12 12M18 6 6 18" /></svg>
 );
-export const IconChevron = ({ dir = 'right', ...p }: SVGProps<SVGSVGElement> & { dir?: 'left' | 'right' }) => (
-  <svg {...base(p)}><path d={dir === 'left' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} /></svg>
+export const IconChevron = ({ dir = 'right', style, ...p }: SVGProps<SVGSVGElement> & { dir?: 'left' | 'right' }) => (
+  <svg
+    {...base(p)}
+    style={{ transform: dir === 'left' ? 'translateX(-0.75px)' : 'translateX(0.75px)', ...style }}
+  >
+    <path d={dir === 'left' ? 'M15 5l-7 7 7 7' : 'M9 5l7 7-7 7'} />
+  </svg>
 );
 export const IconSearch = (p: SVGProps<SVGSVGElement>) => (
   <svg {...base(p)}><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4-4" /></svg>

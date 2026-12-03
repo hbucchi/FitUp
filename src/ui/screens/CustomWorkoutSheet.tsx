@@ -257,7 +257,7 @@ export function CustomWorkoutSheet({
             )}
           </div>
           <Expandable open={showEquipFilter}>
-            <div className="chips" style={{ gap: 5, paddingTop: 4 }}>
+            <div className="chips popover-origin-tl" style={{ gap: 5, paddingTop: 4 }}>
               {EQUIPMENT_FILTERS.map((eq) => (
                 <button
                   key={eq}

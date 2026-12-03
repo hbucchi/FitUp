@@ -420,7 +420,7 @@ export function ProfileScreen() {
         </button>
 
         <Expandable open={showPrefs}>
-          <div className="stack" style={{ marginTop: 14, gap: 14 }}>
+          <div className="stack popover-origin-top" style={{ marginTop: 14, gap: 14 }}>
             <div>
               <div className="eyebrow" style={{ marginBottom: 8 }}>{t('Appearance')}</div>
               <div className="chips">

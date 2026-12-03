@@ -475,7 +475,7 @@ export function TrainForDaySheet({
               )}
             </div>
             <Expandable open={showEquipFilter}>
-              <div className="chips" style={{ gap: 5, paddingTop: 4 }}>
+              <div className="chips popover-origin-tl" style={{ gap: 5, paddingTop: 4 }}>
                 {EQUIPMENT_FILTERS.map((eq) => (
                   <button
                     key={eq}
@@ -600,7 +600,7 @@ export function TrainForDaySheet({
                   </svg>
                 }
                 activeIcon={
-                  <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" style={{ transform: 'translateX(1.2px)' }}>
                     <path d="M4 2.5L13.5 8L4 13.5V2.5Z" />
                   </svg>
                 }
@@ -610,7 +610,7 @@ export function TrainForDaySheet({
           </div>
 
           <Expandable open={paused}>
-            <div className="notice small" style={{ textAlign: 'center', fontWeight: 600 }}>
+            <div className="notice small popover-origin-top" style={{ textAlign: 'center', fontWeight: 600 }}>
               {t('Timer paused — tap Resume when ready.')}
             </div>
           </Expandable>
@@ -635,7 +635,7 @@ export function TrainForDaySheet({
             </div>
 
             <Expandable open={showSwap}>
-              <div style={{ marginTop: 10, padding: 10, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)', textAlign: 'left' }}>
+              <div className="popover-origin-tr" style={{ marginTop: 10, padding: 10, borderRadius: 'var(--radius-inner)', background: 'var(--surface-2)', border: '1px solid var(--line)', textAlign: 'left' }}>
                 <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Avoid equipment')}</div>
                 <div className="chips" style={{ marginBottom: 8, gap: 4 }}>
                   {EQUIPMENT_FILTERS.map((eq) => (

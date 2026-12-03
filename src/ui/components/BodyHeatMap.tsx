@@ -70,7 +70,7 @@ export function BodyHeatMap({ muscleHeat }: { muscleHeat: MuscleHeatEntry[] }) {
       <div
         style={{
           position: 'relative',
-          borderRadius: 'var(--radius)',
+          borderRadius: 'var(--radius-inner)',
           overflow: 'hidden',
           border: '1px solid var(--line)',
           background: '#264236',

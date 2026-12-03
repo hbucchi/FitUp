@@ -357,7 +357,7 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
                   )}
 
                   <Expandable open={swapFor === e.exerciseId}>
-                    <div style={{ marginBottom: 8, padding: 10, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+                    <div className="popover-origin-tr" style={{ marginBottom: 8, padding: 10, borderRadius: 'var(--radius-inner)', background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
                       <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Avoid equipment')}</div>
                       <div className="chips" style={{ marginBottom: 8, gap: 4 }}>
                         {EQUIPMENT_FILTERS.map((eq) => (

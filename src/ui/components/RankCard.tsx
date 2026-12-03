@@ -74,13 +74,15 @@ export function RankCard() {
         </div>
         <div
           ref={scrollRef}
+          className="scroll-fade-x"
           {...rubberHandlers}
           style={{
             display: 'flex',
             alignItems: 'stretch',
             gap: 10,
             overflowX: 'auto',
-            paddingBottom: 8,
+            padding: '2px 14px 8px',
+            margin: '0 -14px',
             WebkitOverflowScrolling: 'touch',
             scrollSnapType: 'x proximity',
             ...rubberStyle,
@@ -109,17 +111,17 @@ export function RankCard() {
                 </div>
               )}
 
-              {/* Tier container holding its levels */}
+              {/* Tier container holding its levels (concentric: 14px outer - 8px padding = 6px inner) */}
               <div
                 style={{
                   border: `1px solid ${grp.tierIndex === r.tier ? 'var(--accent)' : 'var(--line)'}`,
-                  borderRadius: 'var(--radius)',
-                  padding: '8px 10px',
+                  borderRadius: 14,
+                  padding: 8,
                   background: grp.tierIndex === r.tier ? 'color-mix(in srgb, var(--accent) 8%, var(--surface-2))' : 'var(--surface-2)',
                   flexShrink: 0,
                 }}
               >
-                <div className="row" style={{ gap: 5, marginBottom: 8 }}>
+                <div className="row" style={{ gap: 5, marginBottom: 8, paddingInline: 2 }}>
                   <span style={{ color: grp.tierIndex <= r.tier ? 'var(--accent)' : 'var(--muted)', fontSize: 13 }}>{grp.symbol}</span>
                   <span className="eyebrow" style={{ color: grp.tierIndex <= r.tier ? 'var(--ink)' : 'var(--muted)' }}>
                     {ROMAN[grp.tierIndex]} · {grp.title}
@@ -143,7 +145,7 @@ export function RankCard() {
                           alignItems: 'center',
                           textAlign: 'center',
                           padding: '6px 4px',
-                          borderRadius: 10,
+                          borderRadius: 6,
                           border: isCurrent ? '2px solid var(--accent)' : '1px solid transparent',
                           background: isCurrent ? 'var(--surface)' : 'transparent',
                           opacity: reached ? 1 : 0.46,
