@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode, type TouchEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { IconClose } from './Icons';
 import { t } from '../../i18n';
 
@@ -52,7 +53,7 @@ export function Sheet({ title, onClose, children, footer, leading }: {
     if (finalY > 92) onClose();
   };
 
-  return (
+  return createPortal(
     <div className="sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
         className="sheet"
@@ -81,6 +82,7 @@ export function Sheet({ title, onClose, children, footer, leading }: {
         <div className="sheet-body">{children}</div>
         {footer && <div className="sheet-foot">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
