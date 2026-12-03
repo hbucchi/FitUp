@@ -10,6 +10,7 @@ import {
 import { todayISO } from '../../domain/dates';
 import { uid, useStore } from '../../data/store';
 import { Sheet } from '../components/Sheet';
+import { Expandable } from '../components/Motion';
 import { useExercises } from './TrainingLog';
 import { t } from '../../i18n';
 
@@ -42,6 +43,7 @@ export function CustomWorkoutSheet({
   const [selectedGroups, setSelectedGroups] = useState<MuscleGroupId[]>(['biceps']);
   const [picked, setPicked] = useState<PickedItem[]>([]);
   const [title, setTitle] = useState('');
+  const [showEquipFilter, setShowEquipFilter] = useState(false);
 
   const toggleGroup = (g: MuscleGroupId) => {
     setSelectedGroups((prev) =>
@@ -227,10 +229,22 @@ export function CustomWorkoutSheet({
           </div>
         </div>
 
-        {/* Avoid equipment filter */}
+        {/* Avoid equipment filter (Hick's law: progressive disclosure) */}
         <div>
-          <div className="row between" style={{ marginBottom: 6 }}>
-            <div className="eyebrow">{t('Avoid equipment')}</div>
+          <div className="row between" style={{ marginBottom: showEquipFilter ? 6 : 0 }}>
+            <button
+              type="button"
+              className="btn ghost tiny"
+              style={{ minHeight: 0, padding: '2px 0', color: excludedEquipment.length ? 'var(--accent)' : 'var(--muted)' }}
+              onClick={() => setShowEquipFilter((v) => !v)}
+            >
+              <span className="eyebrow" style={{ color: 'inherit' }}>
+                {excludedEquipment.length
+                  ? t('Avoid equipment ({n})', { n: excludedEquipment.length })
+                  : t('Avoid equipment')}
+              </span>
+              <span>{showEquipFilter ? '▴' : '▾'}</span>
+            </button>
             {excludedEquipment.length > 0 && (
               <button
                 type="button"
@@ -242,20 +256,22 @@ export function CustomWorkoutSheet({
               </button>
             )}
           </div>
-          <div className="chips" style={{ gap: 5 }}>
-            {EQUIPMENT_FILTERS.map((eq) => (
-              <button
-                key={eq}
-                type="button"
-                className="chip"
-                style={{ padding: '3px 9px', fontSize: 12 }}
-                aria-pressed={excludedEquipment.includes(eq)}
-                onClick={() => toggleEquipment(eq)}
-              >
-                {excludedEquipment.includes(eq) ? '✕ ' : ''}{t(eq)}
-              </button>
-            ))}
-          </div>
+          <Expandable open={showEquipFilter}>
+            <div className="chips" style={{ gap: 5, paddingTop: 4 }}>
+              {EQUIPMENT_FILTERS.map((eq) => (
+                <button
+                  key={eq}
+                  type="button"
+                  className="chip"
+                  style={{ padding: '3px 9px', fontSize: 12 }}
+                  aria-pressed={excludedEquipment.includes(eq)}
+                  onClick={() => toggleEquipment(eq)}
+                >
+                  {excludedEquipment.includes(eq) ? '✕ ' : ''}{t(eq)}
+                </button>
+              ))}
+            </div>
+          </Expandable>
         </div>
 
         {/* Optional Workout Title */}

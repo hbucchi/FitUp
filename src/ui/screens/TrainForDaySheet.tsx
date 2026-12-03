@@ -13,6 +13,8 @@ import { nowHHMM, todayISO } from '../../domain/dates';
 import { fmt } from '../../domain/nutrients';
 import { uid, useStore } from '../../data/store';
 import { Sheet } from '../components/Sheet';
+import { Expandable, MorphIcon } from '../components/Motion';
+import { confirmAction } from '../feedback';
 import { useExercises } from './TrainingLog';
 import { t } from '../../i18n';
 
@@ -93,6 +95,7 @@ export function TrainForDaySheet({
   const [completedByEx, setCompletedByEx] = useState<Record<number, StrengthSet[]>>({});
   const [totalWorkoutSec, setTotalWorkoutSec] = useState(0);
   const [showSwap, setShowSwap] = useState(false);
+  const [showEquipFilter, setShowEquipFilter] = useState(false);
   const [editingSet, setEditingSet] = useState<{ exIdx: number; setIdx: number; reps: number; weightKg: number } | null>(null);
   const [savedEntries, setSavedEntries] = useState<Record<number, TrainingEntry>>({});
 
@@ -274,6 +277,7 @@ export function TrainForDaySheet({
       persisted[idx] = entry;
     });
     setSavedEntries(persisted);
+    confirmAction(t('Training saved'));
     setStage('summary');
   };
 
@@ -284,6 +288,7 @@ export function TrainForDaySheet({
     const prevWeight = lastWeightByEx.get(newExerciseId) ?? 0;
     setLogWeight(prevWeight);
     setShowSwap(false);
+    confirmAction(t('Exercise swapped'));
   };
 
   const saveEditedSet = () => {
@@ -313,6 +318,7 @@ export function TrainForDaySheet({
       }
     }
     setEditingSet(null);
+    confirmAction(t('Set updated'));
   };
 
   // ── Render: Setup ────────────────────────────────────────────
@@ -441,10 +447,22 @@ export function TrainForDaySheet({
             </div>
           </div>
 
-          {/* Avoid equipment filter */}
+          {/* Avoid equipment filter (Hick's law: progressive disclosure) */}
           <div>
-            <div className="row between" style={{ marginBottom: 6 }}>
-              <div className="eyebrow">{t('Avoid equipment')}</div>
+            <div className="row between" style={{ marginBottom: showEquipFilter ? 6 : 0 }}>
+              <button
+                type="button"
+                className="btn ghost tiny"
+                style={{ minHeight: 0, padding: '2px 0', color: excludedEquipment.length ? 'var(--accent)' : 'var(--muted)' }}
+                onClick={() => setShowEquipFilter((v) => !v)}
+              >
+                <span className="eyebrow" style={{ color: 'inherit' }}>
+                  {excludedEquipment.length
+                    ? t('Avoid equipment ({n})', { n: excludedEquipment.length })
+                    : t('Avoid equipment')}
+                </span>
+                <span>{showEquipFilter ? '▴' : '▾'}</span>
+              </button>
               {excludedEquipment.length > 0 && (
                 <button
                   type="button"
@@ -456,20 +474,22 @@ export function TrainForDaySheet({
                 </button>
               )}
             </div>
-            <div className="chips" style={{ gap: 5 }}>
-              {EQUIPMENT_FILTERS.map((eq) => (
-                <button
-                  key={eq}
-                  type="button"
-                  className="chip"
-                  style={{ padding: '3px 9px', fontSize: 12 }}
-                  aria-pressed={excludedEquipment.includes(eq)}
-                  onClick={() => toggleEquipment(eq)}
-                >
-                  {excludedEquipment.includes(eq) ? '✕ ' : ''}{t(eq)}
-                </button>
-              ))}
-            </div>
+            <Expandable open={showEquipFilter}>
+              <div className="chips" style={{ gap: 5, paddingTop: 4 }}>
+                {EQUIPMENT_FILTERS.map((eq) => (
+                  <button
+                    key={eq}
+                    type="button"
+                    className="chip"
+                    style={{ padding: '3px 9px', fontSize: 12 }}
+                    aria-pressed={excludedEquipment.includes(eq)}
+                    onClick={() => toggleEquipment(eq)}
+                  >
+                    {excludedEquipment.includes(eq) ? '✕ ' : ''}{t(eq)}
+                  </button>
+                ))}
+              </div>
+            </Expandable>
           </div>
 
           {/* Exercise Picker (most beneficial first, alphabetical on ties) */}
@@ -556,7 +576,7 @@ export function TrainForDaySheet({
         }}
       >
         <div className="stack">
-          {/* Top Status + Corner Pause Button */}
+          {/* Top Status + Corner Pause Button (Crossfade icons with blur) */}
           <div className="row between" style={{ gap: 8 }}>
             <div>
               <div className="eyebrow">
@@ -567,18 +587,33 @@ export function TrainForDaySheet({
             <button
               type="button"
               className={`btn ${paused ? 'primary' : ''}`}
-              style={{ padding: '6px 12px', minHeight: 0, fontSize: 13 }}
+              style={{ padding: '6px 12px', minHeight: 36, fontSize: 13 }}
               onClick={() => setPaused((p) => !p)}
             >
+              <MorphIcon
+                active={paused}
+                size={15}
+                inactiveIcon={
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
+                    <rect x="3" y="2.5" width="3.5" height="11" rx="1" />
+                    <rect x="9.5" y="2.5" width="3.5" height="11" rx="1" />
+                  </svg>
+                }
+                activeIcon={
+                  <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor">
+                    <path d="M4 2.5L13.5 8L4 13.5V2.5Z" />
+                  </svg>
+                }
+              />
               {paused ? t('Resume') : t('Pause')}
             </button>
           </div>
 
-          {paused && (
+          <Expandable open={paused}>
             <div className="notice small" style={{ textAlign: 'center', fontWeight: 600 }}>
               {t('Timer paused — tap Resume when ready.')}
             </div>
-          )}
+          </Expandable>
 
           {/* Exercise Title Card */}
           <div className="card" style={{ marginBottom: 0, textAlign: 'center' }}>
@@ -599,7 +634,7 @@ export function TrainForDaySheet({
               {currentExercise.equipment ? ` · ${t(currentExercise.equipment)}` : ''}
             </div>
 
-            {showSwap && (
+            <Expandable open={showSwap}>
               <div style={{ marginTop: 10, padding: 10, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)', textAlign: 'left' }}>
                 <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Avoid equipment')}</div>
                 <div className="chips" style={{ marginBottom: 8, gap: 4 }}>
@@ -630,7 +665,7 @@ export function TrainForDaySheet({
                   ))}
                 </div>
               </div>
-            )}
+            </Expandable>
 
             {/* Phase A: Ready to start exercise */}
             {phase === 'ready-exercise' && (
@@ -776,9 +811,9 @@ export function TrainForDaySheet({
             </div>
           )}
 
-          {/* Completed sets for current exercise */}
+          {/* Completed sets for current exercise (dimmed during execution to stage focus) */}
           {doneSets.length > 0 && (
-            <div className="card" style={{ marginBottom: 0 }}>
+            <div className="card" style={{ marginBottom: 0, opacity: phase === 'executing' ? 0.45 : 1, transition: 'opacity 180ms ease' }}>
               <div className="row between" style={{ marginBottom: 6 }}>
                 <div className="eyebrow">{t('Completed sets')}</div>
                 <span className="tiny muted">{t('Tap to edit')}</span>

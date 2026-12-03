@@ -7,6 +7,8 @@ import { prettyDate, todayISO, nowHHMM } from '../../domain/dates';
 import { fmt } from '../../domain/nutrients';
 import { uid, useStore } from '../../data/store';
 import { Sheet } from '../components/Sheet';
+import { Expandable } from '../components/Motion';
+import { confirmAction } from '../feedback';
 import { TrainingLogSheet, useExercises } from './TrainingLog';
 import { EQUIPMENT_FILTERS, suggestReplacements } from '../../domain/muscles';
 import { t, tTitle } from '../../i18n';
@@ -184,6 +186,7 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
       return next;
     });
     setSwapFor(null);
+    confirmAction(t('Exercise swapped'));
   };
 
   const finish = () => {
@@ -213,6 +216,7 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
       });
     }
     updateSessions([{ ...session, status: 'done', completedAt: new Date().toISOString(), date }]);
+    confirmAction(t('Session saved'));
     onClose();
   };
 
@@ -266,7 +270,7 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
                 {showWarmup ? t('Hide') : t('Show')}
               </button>
             </div>
-            {showWarmup && (
+            <Expandable open={showWarmup}>
               <div className="stack tiny muted" style={{ gap: 6, marginTop: 8 }}>
                 <div>• {t('5 min light cardio (walk, bike or row) to raise core temperature.')}</div>
                 <div>• {t('Dynamic mobility: leg swings, hip circles, thoracic rotations, band pull-aparts.')}</div>
@@ -276,7 +280,7 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
                   </div>
                 )}
               </div>
-            )}
+            </Expandable>
           </div>
         )}
 
@@ -352,7 +356,7 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
                     </div>
                   )}
 
-                  {swapFor === e.exerciseId && (
+                  <Expandable open={swapFor === e.exerciseId}>
                     <div style={{ marginBottom: 8, padding: 10, borderRadius: 10, background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
                       <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Avoid equipment')}</div>
                       <div className="chips" style={{ marginBottom: 8, gap: 4 }}>
@@ -378,7 +382,7 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
                         ))}
                       </div>
                     </div>
-                  )}
+                  </Expandable>
 
                   {prev?.sets?.length ? (
                     <div className="tiny" style={{ color: 'var(--sea)', marginBottom: 4 }}>
@@ -437,7 +441,7 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
                       onClick={() => setOpenCue((c) => ({ ...c, [e.exerciseId]: !c[e.exerciseId] }))}>
                       {openCue[e.exerciseId] ? t('Hide cues & note') : t('Form cue & setup note')}
                     </button>
-                    {openCue[e.exerciseId] && (
+                    <Expandable open={!!openCue[e.exerciseId]}>
                       <div className="stack" style={{ gap: 6, marginTop: 6 }}>
                         <div className="tiny muted">{formCue(exMeta?.group, e.kind)}</div>
                         <input
@@ -448,7 +452,7 @@ export function SessionSheet({ sessionId, onClose }: { sessionId: string; onClos
                           placeholder={t('Setup note (seat height, pin, grip…)')}
                         />
                       </div>
-                    )}
+                    </Expandable>
                   </div>
                 </div>
               );

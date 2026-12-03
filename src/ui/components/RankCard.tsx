@@ -3,6 +3,7 @@ import { useRank } from '../../data/useRank';
 import { RANKS, THRESHOLDS, TIERS, label, rankName, tierBlurb, tierName } from '../../domain/xp';
 import { t } from '../../i18n';
 import { RankImage } from './RankImage';
+import { useHorizontalRubberBand } from './Motion';
 
 const pts = (n: number) => (n < 10 ? n.toFixed(1) : Math.floor(n).toLocaleString());
 
@@ -14,6 +15,7 @@ export function RankCard() {
   const r = useRank();
   const scrollRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef<HTMLDivElement>(null);
+  const { rubberStyle, rubberHandlers } = useHorizontalRubberBand(scrollRef);
 
   // Auto-scroll horizontal strip so the user's current level is visible at the left edge
   useEffect(() => {
@@ -64,7 +66,7 @@ export function RankCard() {
         </div>
       </div>
 
-      {/* Single-line horizontally scrollable Tier & Level ladder */}
+      {/* Single-line horizontally scrollable Tier & Level ladder with rubber-band edges */}
       <div style={{ marginTop: 14 }}>
         <div className="row between tiny muted" style={{ marginBottom: 6 }}>
           <span className="eyebrow">{t('Tiers & levels')}</span>
@@ -72,6 +74,7 @@ export function RankCard() {
         </div>
         <div
           ref={scrollRef}
+          {...rubberHandlers}
           style={{
             display: 'flex',
             alignItems: 'stretch',
@@ -80,6 +83,7 @@ export function RankCard() {
             paddingBottom: 8,
             WebkitOverflowScrolling: 'touch',
             scrollSnapType: 'x proximity',
+            ...rubberStyle,
           }}
         >
           {groupedTiers.map((grp, gi) => (

@@ -18,6 +18,8 @@ import { IconChevron, IconMic, IconPlus } from '../components/Icons';
 import { BarTrendChart, shortDateLabel } from '../components/Charts';
 import { MacroBar, MacroLine, Ring } from '../components/Macros';
 import { NutrientTable } from '../components/NutrientTable';
+import { Expandable } from '../components/Motion';
+import { confirmAction } from '../feedback';
 import { AddFoodSheet } from './AddFood';
 import { VoiceLogSheet } from './VoiceLog';
 import { ExercisePickerSheet, TrainingLogSheet } from './TrainingLog';
@@ -112,6 +114,7 @@ export function Diary() {
     if (!src.length) return;
     const time = nowHHMM();
     addFoodEntries(src.map((e) => ({ ...e, id: uid(), date, time, via: 'manual' })));
+    confirmAction(t('Meal copied'));
   };
 
   const saveCurrentMeal = (meal: Meal, items: FoodEntry[]) => {
@@ -132,6 +135,7 @@ export function Diary() {
         nutrients: e.nutrients,
       })),
     });
+    confirmAction(t('Meal saved'));
   };
 
   return (
@@ -299,8 +303,8 @@ export function Diary() {
         </div>
         <div className="row between" style={{ gap: 8 }}>
           <div className="chips">
-            <button type="button" className="chip" onClick={() => addWater(date, 250)}>+250 ml</button>
-            <button type="button" className="chip" onClick={() => addWater(date, 500)}>+500 ml</button>
+            <button type="button" className="chip" onClick={() => { addWater(date, 250); confirmAction('+250 ml'); }}>+250 ml</button>
+            <button type="button" className="chip" onClick={() => { addWater(date, 500); confirmAction('+500 ml'); }}>+500 ml</button>
             {waterMl > 0 && <button type="button" className="chip" onClick={() => addWater(date, -250)}>−250</button>}
           </div>
           <button className="btn ghost tiny" style={{ minHeight: 0, padding: '4px 8px', color: 'var(--muted)' }} onClick={() => setModal({ kind: 'bowel' })}>
@@ -418,12 +422,13 @@ export function Diary() {
       </section>
 
       <section className="card">
-        <div className="card-head">
+        <div className="card-head" style={{ marginBottom: showMicros ? 10 : 4 }}>
           <h3 className="h-section">{t('Nutrient detail')}</h3>
           <button className="btn ghost" onClick={() => setShowMicros((s) => !s)}>{showMicros ? t('Hide') : t('Show')}</button>
         </div>
-        {showMicros ? (
-          <>
+        {!showMicros && <p className="muted small" style={{ margin: 0 }}>{t('Vitamins and minerals')}</p>}
+        <Expandable open={showMicros}>
+          <div>
             <div className="chips" style={{ marginBottom: 10 }}>
               <button type="button" className="chip" aria-pressed={microRange === 'today'} onClick={() => setMicroRange('today')}>{t('Today')}</button>
               <button type="button" className="chip" aria-pressed={microRange === '7d'} onClick={() => setMicroRange('7d')}>
@@ -442,10 +447,8 @@ export function Diary() {
             ) : (
               <p className="muted small">{t('Nothing logged yet.')}</p>
             )}
-          </>
-        ) : (
-          <p className="muted small" style={{ margin: 0 }}>{t('Vitamins and minerals')}</p>
-        )}
+          </div>
+        </Expandable>
       </section>
 
       {modal?.kind === 'add' && <AddFoodSheet date={date} meal={modal.meal} onClose={() => setModal(null)} />}

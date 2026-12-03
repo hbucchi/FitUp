@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { MuscleHeatEntry, MuscleHeatStatus } from '../../domain/analytics';
 import type { MuscleGroupId } from '../../domain/muscles';
 import { prettyDate } from '../../domain/dates';
+import { Expandable } from './Motion';
 import { t } from '../../i18n';
 
 const STATUS_COLOR: Record<MuscleHeatStatus, string> = {
@@ -111,10 +112,11 @@ export function BodyHeatMap({ muscleHeat }: { muscleHeat: MuscleHeatEntry[] }) {
                     ry={s.ry}
                     transform={s.rot ? `rotate(${s.rot} ${s.cx} ${s.cy})` : undefined}
                     fill={color}
-                    fillOpacity={isSel ? 0.62 : entry?.status === 'red' ? 0.34 : 0.48}
+                    fillOpacity={isSel ? 0.68 : selected ? 0.16 : entry?.status === 'red' ? 0.34 : 0.48}
                     stroke={isSel ? '#ffffff' : color}
                     strokeWidth={isSel ? 1.8 : 0.8}
-                    strokeOpacity={isSel ? 0.95 : 0.75}
+                    strokeOpacity={isSel ? 0.95 : selected ? 0.3 : 0.75}
+                    style={{ transition: 'fill-opacity 160ms ease, stroke-opacity 160ms ease' }}
                   />
                 ))}
               </g>
@@ -130,18 +132,20 @@ export function BodyHeatMap({ muscleHeat }: { muscleHeat: MuscleHeatEntry[] }) {
         <span><span style={{ color: STATUS_COLOR.red }}>●</span> {t('Underworked')}</span>
       </div>
 
-      {/* Selected muscle detail */}
-      {active && (
-        <div className="notice small row between" style={{ gap: 8 }}>
-          <div>
-            <strong>{t(active.label)}</strong> ·{' '}
-            <span className="num">{t('{a}/{b} eff. sets', { a: active.effectiveSets, b: active.targetSets })}</span>
+      {/* Selected muscle detail — expands smoothly with directional mask reveal */}
+      <Expandable open={!!active}>
+        {active && (
+          <div key={active.groupId} className="notice small row between mask-reveal" style={{ gap: 8 }}>
+            <div>
+              <strong>{t(active.label)}</strong> ·{' '}
+              <span className="num">{t('{a}/{b} eff. sets', { a: active.effectiveSets, b: active.targetSets })}</span>
+            </div>
+            <span className="tiny muted">
+              {active.lastDate ? prettyDate(active.lastDate) : t('Not trained')}
+            </span>
           </div>
-          <span className="tiny muted">
-            {active.lastDate ? prettyDate(active.lastDate) : t('Not trained')}
-          </span>
-        </div>
-      )}
+        )}
+      </Expandable>
 
       {/* Compact color-coded chips for all 12 groups */}
       <div className="chips" style={{ gap: 5 }}>

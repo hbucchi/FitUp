@@ -11,6 +11,8 @@ import { prettyDate, todayISO } from '../../domain/dates';
 import { useStore } from '../../data/store';
 import { NumberField, Segmented } from '../components/Fields';
 import { Sheet } from '../components/Sheet';
+import { Expandable, MorphIcon } from '../components/Motion';
+import { confirmAction } from '../feedback';
 import { ProfileForm } from './ProfileForm';
 import { AssistantSettingsForm } from './AssistantSettings';
 import { agentReady, useAssistant } from '../../agent/settings';
@@ -113,6 +115,7 @@ export function ProfileScreen() {
   const [hip, setHip] = useState<number | ''>('');
   const [healthStatus, setHealthStatus] = useState<string>('');
   const [syncingHealth, setSyncingHealth] = useState(false);
+  const [showPrefs, setShowPrefs] = useState(false);
 
   const today = todayISO();
   const rankPaused = !!p.rankPauseUntil && p.rankPauseUntil >= today;
@@ -125,6 +128,7 @@ export function ProfileScreen() {
     const next: ReminderSettings = { ...reminders, ...patch };
     s.setProfile({ ...p, reminders: next });
     await syncAllReminders(next, s.supplements ?? []).catch(() => {});
+    confirmAction(t('Reminders updated'));
   };
 
   const handleHealthSync = async () => {
@@ -146,6 +150,7 @@ export function ProfileScreen() {
           ...(snap.steps != null ? { steps: snap.steps } : {}),
         });
         setHealthStatus(parts.join(' · '));
+        confirmAction(t('Health synced'));
       } else {
         setHealthStatus(t('Connected — no new readings in the last 24 h.'));
       }
@@ -159,6 +164,7 @@ export function ProfileScreen() {
   const chooseTheme = (id: ThemeId) => {
     setTheme(id);
     setThemeState(id);
+    confirmAction(t('Theme updated'));
   };
 
   const toggleRankPause = () => {
@@ -245,38 +251,6 @@ export function ProfileScreen() {
 
       <section className="card">
         <div className="card-head">
-          <h2 className="h-section">{t('Appearance')}</h2>
-        </div>
-        <div className="chips">
-          {THEMES.map((th) => (
-            <button
-              key={th.id}
-              type="button"
-              className="chip row"
-              aria-pressed={theme === th.id}
-              style={{ gap: 8, padding: '7px 12px' }}
-              onClick={() => chooseTheme(th.id)}
-            >
-              <span
-                aria-hidden
-                style={{
-                  width: 16,
-                  height: 16,
-                  borderRadius: '50%',
-                  background: th.swatch,
-                  border: `2px solid ${th.accent}`,
-                  display: 'inline-block',
-                  flexShrink: 0,
-                }}
-              />
-              {t(th.label)}
-            </button>
-          ))}
-        </div>
-      </section>
-
-      <section className="card">
-        <div className="card-head">
           <h2 className="h-section">{t('Reminders')}</h2>
           <span className={`badge ${reminders.waterEnabled || supReminderCount > 0 ? 'sea' : ''}`}>
             {reminders.waterEnabled || supReminderCount > 0 ? t('Active') : t('Off')}
@@ -294,15 +268,15 @@ export function ProfileScreen() {
             </div>
             <button
               type="button"
-              className={`chip`}
+              className="chip"
               aria-pressed={reminders.waterEnabled}
               onClick={() => updateReminders({ waterEnabled: !reminders.waterEnabled })}
             >
               {reminders.waterEnabled ? t('On') : t('Off')}
             </button>
           </div>
-          {reminders.waterEnabled && (
-            <div className="row between" style={{ gap: 8 }}>
+          <Expandable open={reminders.waterEnabled}>
+            <div className="row between" style={{ gap: 8, paddingTop: 2 }}>
               <span className="tiny muted">{t('Interval')}</span>
               <div className="chips">
                 {[1, 2, 3].map((h) => (
@@ -319,7 +293,7 @@ export function ProfileScreen() {
                 ))}
               </div>
             </div>
-          )}
+          </Expandable>
           <div className="tiny muted">
             {supReminderCount > 0
               ? t('{n} substance/medication reminders active (edit in Wellbeing → Supplements).', { n: supReminderCount })
@@ -331,6 +305,7 @@ export function ProfileScreen() {
             onClick={async () => {
               const ok = await sendTestNotification();
               if (!ok) alert(t('Notification permission was not granted.'));
+              else confirmAction(t('Test notification sent'));
             }}
           >
             {t('Send test notification')}
@@ -350,14 +325,21 @@ export function ProfileScreen() {
             ? t('Sync heart rate, sleep and steps from Samsung Health / Health Connect.')
             : t('Install the Android APK to sync heart rate, sleep and steps from Samsung Health via Health Connect.')}
         </p>
-        {todayCheckIn && (todayCheckIn.restingHr != null || todayCheckIn.avgHr != null || todayCheckIn.steps != null) && (
+        {syncingHealth && (
+          <div className="grid3" style={{ marginBottom: 10 }}>
+            <div className="skeleton" style={{ height: 54 }} />
+            <div className="skeleton" style={{ height: 54 }} />
+            <div className="skeleton" style={{ height: 54 }} />
+          </div>
+        )}
+        {!syncingHealth && todayCheckIn && (todayCheckIn.restingHr != null || todayCheckIn.avgHr != null || todayCheckIn.steps != null) && (
           <div className="grid3" style={{ marginBottom: 10 }}>
             <div className="stat"><div className="k">{t('Resting HR')}</div><div className="v">{todayCheckIn.restingHr != null ? `${todayCheckIn.restingHr} bpm` : '—'}</div></div>
             <div className="stat"><div className="k">{t('Avg HR')}</div><div className="v">{todayCheckIn.avgHr != null ? `${todayCheckIn.avgHr} bpm` : '—'}</div></div>
             <div className="stat"><div className="k">{t('Steps')}</div><div className="v">{todayCheckIn.steps != null ? todayCheckIn.steps.toLocaleString() : '—'}</div></div>
           </div>
         )}
-        {healthStatus && <div className="notice small" style={{ marginBottom: 10 }}>{healthStatus}</div>}
+        {healthStatus && <div className="notice small mask-reveal" style={{ marginBottom: 10 }}>{healthStatus}</div>}
         {isNativeApp() && (
           <div className="grid2">
             <button type="button" className="btn primary" disabled={syncingHealth} onClick={handleHealthSync}>
@@ -368,22 +350,6 @@ export function ProfileScreen() {
             </button>
           </div>
         )}
-      </section>
-
-      <section className="card">
-        <div className="card-head">
-          <h2 className="h-section">{t('Assistant')}</h2>
-          <span className={`badge ${assistantOn ? 'sea' : ''}`}>{assistantOn ? (assistant.provider === 'anthropic' ? 'Claude' : 'OpenAI') : t('Off')}</span>
-        </div>
-        <button className="btn block" onClick={() => setAssistantOpen(true)}>{assistantOn ? t('Assistant settings') : t('Set up assistant')}</button>
-      </section>
-
-      <section className="card">
-        <div className="card-head">
-          <h2 className="h-section">{t('Language')}</h2>
-        </div>
-        <Segmented value={LOCALE} onChange={(v) => v !== LOCALE && setLocale(v)} label={t('Language')}
-          options={[{ value: 'en', label: 'English' }, { value: 'pt', label: 'Português (Brasil)' }]} />
       </section>
 
       <section className="card">
@@ -414,7 +380,11 @@ export function ProfileScreen() {
                 type="button"
                 className="chip"
                 aria-pressed={trustedDevice}
-                onClick={() => setTrustedDevice(!trustedDevice)}
+                onClick={() => {
+                  const next = !trustedDevice;
+                  setTrustedDevice(next);
+                  confirmAction(next ? t('Device trusted') : t('Ask every time'));
+                }}
               >
                 {trustedDevice ? t('Trusted') : t('Ask every time')}
               </button>
@@ -428,12 +398,95 @@ export function ProfileScreen() {
         )}
       </section>
 
+      {/* Hick's law: progressive disclosure for secondary preferences & destructive data actions */}
       <section className="card">
-        <h2 className="h-section" style={{ marginBottom: 10 }}>{t('Data')}</h2>
-        <div className="grid2">
-          <button className="btn" onClick={exportData}>{t('Export JSON')}</button>
-          <button className="btn danger" onClick={() => confirm(user ? t('Erase ALL your Micenae data, in your account and on this device?') : t('Erase all Micenae data on this device?')) && s.resetAll()}>{t('Erase all')}</button>
-        </div>
+        <button
+          type="button"
+          className="row between"
+          style={{ width: '100%', background: 'none', border: 0, padding: 0, textAlign: 'left', color: 'inherit' }}
+          onClick={() => setShowPrefs((v) => !v)}
+          aria-expanded={showPrefs}
+        >
+          <div>
+            <h2 className="h-section">{t('Preferences & data')}</h2>
+            <div className="tiny muted">{t('Theme, language, assistant & backup')}</div>
+          </div>
+          <MorphIcon
+            active={showPrefs}
+            size={20}
+            inactiveIcon={<span style={{ fontSize: 14, color: 'var(--muted)' }}>▾</span>}
+            activeIcon={<span style={{ fontSize: 14, color: 'var(--accent)' }}>▴</span>}
+          />
+        </button>
+
+        <Expandable open={showPrefs}>
+          <div className="stack" style={{ marginTop: 14, gap: 14 }}>
+            <div>
+              <div className="eyebrow" style={{ marginBottom: 8 }}>{t('Appearance')}</div>
+              <div className="chips">
+                {THEMES.map((th) => (
+                  <button
+                    key={th.id}
+                    type="button"
+                    className="chip row"
+                    aria-pressed={theme === th.id}
+                    style={{ gap: 8, padding: '7px 12px' }}
+                    onClick={() => chooseTheme(th.id)}
+                  >
+                    <span
+                      aria-hidden
+                      style={{
+                        width: 16,
+                        height: 16,
+                        borderRadius: '50%',
+                        background: th.swatch,
+                        border: `2px solid ${th.accent}`,
+                        display: 'inline-block',
+                        flexShrink: 0,
+                      }}
+                    />
+                    {t(th.label)}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="divider" style={{ margin: 0 }} />
+
+            <div>
+              <div className="eyebrow" style={{ marginBottom: 8 }}>{t('Language')}</div>
+              <Segmented value={LOCALE} onChange={(v) => v !== LOCALE && setLocale(v)} label={t('Language')}
+                options={[{ value: 'en', label: 'English' }, { value: 'pt', label: 'Português (Brasil)' }]} />
+            </div>
+
+            <div className="divider" style={{ margin: 0 }} />
+
+            <div>
+              <div className="row between" style={{ marginBottom: 8 }}>
+                <div className="eyebrow">{t('Assistant')}</div>
+                <span className={`badge ${assistantOn ? 'sea' : ''}`}>{assistantOn ? (assistant.provider === 'anthropic' ? 'Claude' : 'OpenAI') : t('Off')}</span>
+              </div>
+              <button className="btn block" onClick={() => setAssistantOpen(true)}>{assistantOn ? t('Assistant settings') : t('Set up assistant')}</button>
+            </div>
+
+            <div className="divider" style={{ margin: 0 }} />
+
+            {/* Fitts's law: safe export is large; destructive erase is smaller and separated */}
+            <div className="stack" style={{ gap: 8 }}>
+              <div className="eyebrow">{t('Data')}</div>
+              <button className="btn block" onClick={() => { exportData(); confirmAction(t('Backup exported')); }}>{t('Export JSON')}</button>
+              <div className="row" style={{ justifyContent: 'flex-end', marginTop: 4 }}>
+                <button
+                  className="btn ghost danger tiny"
+                  style={{ minHeight: 32, padding: '4px 10px' }}
+                  onClick={() => confirm(user ? t('Erase ALL your Micenae data, in your account and on this device?') : t('Erase all Micenae data on this device?')) && s.resetAll()}
+                >
+                  {t('Erase all')}
+                </button>
+              </div>
+            </div>
+          </div>
+        </Expandable>
       </section>
 
       {editing && (
@@ -442,6 +495,7 @@ export function ProfileScreen() {
             s.setProfile(np);
             if (np.weightKg !== p.weightKg || np.bodyFatPct !== p.bodyFatPct) s.logBody({ date: todayISO(), weightKg: np.weightKg, bodyFatPct: np.bodyFatPct });
             setEditing(false);
+            confirmAction(t('Profile saved'));
           }} />
         </Sheet>
       )}
@@ -464,7 +518,7 @@ export function ProfileScreen() {
               {p.sex === 'female' && <NumberField label={t('Hip')} suffix="cm" value={hip} onChange={setHip} placeholder="96" />}
             </div>
             {navyEst != null && (
-              <div className="notice row between" style={{ gap: 8 }}>
+              <div className="notice row between mask-reveal" style={{ gap: 8 }}>
                 <span>{t('Estimated body fat: {bf}%', { bf: navyEst })}</span>
                 <button type="button" className="btn ghost tiny" style={{ minHeight: 0, padding: '2px 8px' }} onClick={() => setBf(navyEst)}>{t('Use')}</button>
               </div>
@@ -479,6 +533,7 @@ export function ProfileScreen() {
                 ...(hip !== '' && { hipCm: Number(hip) }),
               });
               setWeighIn(false);
+              confirmAction(t('Weigh-in logged'));
             }}>{t('Save')}</button>
           </div>
         </Sheet>

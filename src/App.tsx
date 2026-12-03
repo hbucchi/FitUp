@@ -13,6 +13,8 @@ import { IconPlan, IconPulse } from './ui/components/IconsExtra';
 import { Wellbeing } from './ui/screens/Wellbeing';
 import { SignIn } from './ui/screens/SignIn';
 import { Sheet } from './ui/components/Sheet';
+import { AppSkeleton, ConfirmToast } from './ui/components/Motion';
+import { confirmAction } from './ui/feedback';
 import { checkRedirectTokenForNativeBridge, signInForNativeBridge, signInWithGoogle, signOut, useAuthUser } from './firebase/auth';
 import { db, PREVIEW } from './firebase/app';
 import { signOutAndClear, startSync, type SyncStatus } from './firebase/sync';
@@ -171,10 +173,10 @@ function AccountApp() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.uid]);
 
-  if (user === undefined) return <Splash text={t('Loading…')} />;
+  if (user === undefined) return <AppSkeleton label={t('Loading…')} />;
   if (!user && !localMode) return <SignIn onLocal={() => setLocalMode(true)} />;
   if (user && !trustedDevice && !unlocked) return <LockScreen name={user.displayName} email={user.email} />;
-  if (user && sync.state === 'connecting') return <Splash text={t('Opening your diary…')} />;
+  if (user && sync.state === 'connecting') return <AppSkeleton label={t('Opening your diary…')} />;
   if (user && sync.state === 'error' && !useStore.getState().profile)
     return <Splash text={t('Could not load your account: {msg}', { msg: sync.message ?? '' })} />;
 
@@ -192,6 +194,7 @@ function AccountApp() {
               onClick={() => {
                 setTrustedDevice(true);
                 dismissTrust();
+                confirmAction(t('Device trusted'));
               }}
             >
               {t('Trust this device')}
@@ -250,6 +253,7 @@ function Main() {
         </main>
       </div>
       <LevelUp />
+      <ConfirmToast />
       <nav className="tabbar" aria-label={t('Main')}>
         <div className="tabbar-inner">
           {TABS.map((it) => (
