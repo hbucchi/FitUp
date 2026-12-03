@@ -150,7 +150,7 @@ export function RankCard() {
                           filter: reached ? 'none' : 'grayscale(0.85)',
                         }}
                       >
-                        <RankImage index={lv.idx} tier={grp.tierIndex} sex={r.sex} size={46} />
+                        <RankImage index={lv.idx} sex={r.sex} size={46} />
                         <div
                           className="tiny"
                           style={{
