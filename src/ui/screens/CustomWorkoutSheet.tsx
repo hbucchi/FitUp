@@ -10,7 +10,7 @@ import {
 import { todayISO } from '../../domain/dates';
 import { uid, useStore } from '../../data/store';
 import { Sheet } from '../components/Sheet';
-import { Expandable } from '../components/Motion';
+import { Expandable, MorphIcon } from '../components/Motion';
 import { useExercises } from './TrainingLog';
 import { t } from '../../i18n';
 
@@ -44,6 +44,7 @@ export function CustomWorkoutSheet({
   const [picked, setPicked] = useState<PickedItem[]>([]);
   const [title, setTitle] = useState('');
   const [showEquipFilter, setShowEquipFilter] = useState(false);
+  const [checklistOpen, setChecklistOpen] = useState(false);
 
   const toggleGroup = (g: MuscleGroupId) => {
     setSelectedGroups((prev) =>
@@ -137,7 +138,7 @@ export function CustomWorkoutSheet({
       }
     >
       <div className="stack">
-        {/* Sticky Muscle Coverage Checklist at the top */}
+        {/* Sticky Collapsible Muscle Coverage Checklist at the top */}
         <div
           style={{
             position: 'sticky',
@@ -146,69 +147,87 @@ export function CustomWorkoutSheet({
             background: 'var(--surface)',
             border: '1px solid var(--line)',
             borderRadius: 'var(--radius)',
-            padding: '12px 14px',
-            boxShadow: 'var(--shadow)',
+            padding: '10px 14px',
+            boxShadow: 'inset 0 1px 0 var(--bevel), var(--shadow)',
           }}
         >
-          <div className="row between" style={{ marginBottom: 8, gap: 8 }}>
+          <button
+            type="button"
+            className="row between"
+            style={{ width: '100%', background: 'none', border: 0, padding: 0, gap: 8, textAlign: 'left', color: 'inherit' }}
+            aria-expanded={checklistOpen}
+            onClick={() => setChecklistOpen((v) => !v)}
+          >
             <div className="eyebrow">{t('Muscle coverage checklist')}</div>
-            <span
-              className="badge num"
-              style={
-                coverage.allHigh
-                  ? { color: 'var(--good)', borderColor: 'var(--good)' }
-                  : coverage.complete
-                    ? { color: 'var(--sea)', borderColor: 'var(--sea)' }
-                    : undefined
-              }
-            >
-              {coverage.allHigh
-                ? t('All {n}/{n} high ✓', { n: coverage.totalCount })
-                : t('{a}/{b} high · {c}/{b} hit', { a: coverage.highCount, b: coverage.totalCount, c: coverage.coveredCount })}
-            </span>
-          </div>
+            <div className="row" style={{ gap: 6 }}>
+              <span
+                className="badge num"
+                style={
+                  coverage.allHigh
+                    ? { color: 'var(--good)', borderColor: 'var(--good)' }
+                    : coverage.complete
+                      ? { color: 'var(--sea)', borderColor: 'var(--sea)' }
+                      : undefined
+                }
+              >
+                {coverage.allHigh
+                  ? t('All {n}/{n} high ✓', { n: coverage.totalCount })
+                  : t('{a}/{b} high · {c}/{b} hit', { a: coverage.highCount, b: coverage.totalCount, c: coverage.coveredCount })}
+              </span>
+              <MorphIcon
+                active={checklistOpen}
+                size={16}
+                inactiveIcon={<span style={{ fontSize: 12, color: 'var(--muted)' }}>▾</span>}
+                activeIcon={<span style={{ fontSize: 12, color: 'var(--accent)' }}>▴</span>}
+              />
+            </div>
+          </button>
 
-          <div className="chips" style={{ gap: 6 }}>
-            {coverage.parts.map(({ part, level }) => {
-              const icon = level === 'high' ? '●' : level === 'medium' ? '◐' : level === 'low' ? '◔' : '○';
-              const style =
-                level === 'high'
-                  ? {
-                      borderColor: 'var(--good)',
-                      color: 'var(--good)',
-                      background: 'color-mix(in srgb, var(--good) 12%, transparent)',
-                      fontWeight: 600,
-                    }
-                  : level === 'medium'
-                    ? {
-                        borderColor: 'var(--accent)',
-                        color: 'var(--accent)',
-                        background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
-                      }
-                    : level === 'low'
+          <Expandable open={checklistOpen}>
+            <div className="popover-origin-top" style={{ paddingTop: 10 }}>
+              <div className="chips" style={{ gap: 6 }}>
+                {coverage.parts.map(({ part, level }) => {
+                  const icon = level === 'high' ? '●' : level === 'medium' ? '◐' : level === 'low' ? '◔' : '○';
+                  const style =
+                    level === 'high'
                       ? {
-                          borderColor: 'var(--line)',
-                          color: 'var(--ink-2)',
-                          opacity: 0.9,
+                          borderColor: 'var(--good)',
+                          color: 'var(--good)',
+                          background: 'color-mix(in srgb, var(--good) 12%, transparent)',
+                          fontWeight: 600,
                         }
-                      : { opacity: 0.6 };
-              return (
-                <span
-                  key={part.id}
-                  className="chip"
-                  style={{ padding: '4px 9px', fontSize: 12, cursor: 'default', ...style }}
-                >
-                  {icon} {t(part.label)}
-                </span>
-              );
-            })}
-          </div>
+                      : level === 'medium'
+                        ? {
+                            borderColor: 'var(--accent)',
+                            color: 'var(--accent)',
+                            background: 'color-mix(in srgb, var(--accent) 10%, transparent)',
+                          }
+                        : level === 'low'
+                          ? {
+                              borderColor: 'var(--line)',
+                              color: 'var(--ink-2)',
+                              opacity: 0.9,
+                            }
+                          : { opacity: 0.6 };
+                  return (
+                    <span
+                      key={part.id}
+                      className="chip"
+                      style={{ padding: '4px 9px', fontSize: 12, cursor: 'default', ...style }}
+                    >
+                      {icon} {t(part.label)}
+                    </span>
+                  );
+                })}
+              </div>
 
-          <div className="tiny muted" style={{ marginTop: 8 }}>
-            {coverage.allHigh
-              ? t('Every muscle part is hit at high intensity!')
-              : t('● High · ◐ Med · ◔ Low · ○ None')}
-          </div>
+              <div className="tiny muted" style={{ marginTop: 8 }}>
+                {coverage.allHigh
+                  ? t('Every muscle part is hit at high intensity!')
+                  : t('● High · ◐ Med · ◔ Low · ○ None')}
+              </div>
+            </div>
+          </Expandable>
         </div>
 
         {/* Target Muscle Group Selector */}
