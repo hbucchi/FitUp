@@ -5,6 +5,7 @@ import { prettyDate, todayISO } from '../../domain/dates';
 import { fmt } from '../../domain/nutrients';
 import { weeklyMuscleSets, workloadACWR } from '../../domain/weekly';
 import {
+  latestEvaluationBaselines,
   strengthProgressionByExercise,
   trainingPeriodStats,
   trialSeries,
@@ -19,6 +20,7 @@ import { BodyHeatMap } from '../components/BodyHeatMap';
 import { CustomExerciseForm, ExerciseList, TrainingLogSheet, useExercises } from './TrainingLog';
 import { CustomWorkoutSheet } from './CustomWorkoutSheet';
 import { TrainForDaySheet } from './TrainForDaySheet';
+import { MonthlyEvaluationSheet } from './MonthlyEvaluationSheet';
 import { describeTraining } from './Diary';
 import { SessionSheet, shortPrescription } from './Session';
 import { estimateMinutes } from '../../domain/programs';
@@ -72,6 +74,7 @@ function TrialSheet({ onClose }: { onClose: () => void }) {
 
 export function Training() {
   const entries = useStore((s) => s.trainingEntries);
+  const goal = useStore((s) => s.profile?.goal ?? 'build');
   const trials = useStore((s) => s.trials ?? []);
   const removeTrial = useStore((s) => s.removeTrial);
   const exercises = useExercises();
@@ -79,6 +82,7 @@ export function Training() {
   const [picked, setPicked] = useState<Exercise | null>(null);
   const [creating, setCreating] = useState(false);
   const [trialOpen, setTrialOpen] = useState(false);
+  const [evalOpen, setEvalOpen] = useState(false);
   const [customOpen, setCustomOpen] = useState(false);
   const [trainForDayOpen, setTrainForDayOpen] = useState(false);
   const [openSession, setOpenSession] = useState<string | null>(null);
@@ -97,10 +101,11 @@ export function Training() {
     .sort((a, b) => a.date.localeCompare(b.date))[0];
   const recent = [...entries].sort((a, b) => (b.date + (b.time ?? '')).localeCompare(a.date + (a.time ?? ''))).slice(0, 8);
 
-  // Analytics: period stats + body heat map, weekly muscle sets, ACWR, strength e1RM progression & 8-week volume
+  // Analytics: goal-aware period stats + body heat map + monthly evaluation status
+  const evalInfo = useMemo(() => latestEvaluationBaselines(entries, today), [entries, today]);
   const periodStats = useMemo(
-    () => trainingPeriodStats(entries, exercises, today, analyticsPeriod),
-    [entries, exercises, today, analyticsPeriod],
+    () => trainingPeriodStats(entries, exercises, today, analyticsPeriod, goal),
+    [entries, exercises, today, analyticsPeriod, goal],
   );
   const muscleSets = useMemo(() => weeklyMuscleSets(entries, exercises, today), [entries, exercises, today]);
   const acwr = useMemo(() => workloadACWR(entries, today), [entries, today]);
@@ -190,11 +195,42 @@ export function Training() {
         </section>
       )}
 
+      {evalInfo.evalDue && (
+        <section className="card" style={{ borderColor: 'var(--accent)', background: 'color-mix(in srgb, var(--accent) 8%, var(--surface))' }}>
+          <div className="row between" style={{ gap: 10 }}>
+            <div>
+              <div className="eyebrow" style={{ color: 'var(--accent)' }}>{t('Monthly evaluation due')}</div>
+              <div className="small" style={{ marginTop: 2 }}>
+                {evalInfo.lastEvalDate
+                  ? t('Last check {d} — log 1 safe 5–10 rep set per lift to calibrate intensity.', { d: prettyDate(evalInfo.lastEvalDate) })
+                  : t('Log 1 safe 5–10 rep set per key lift to calibrate your training intensity score.')}
+              </div>
+            </div>
+            <button type="button" className="btn primary tiny" style={{ flexShrink: 0, minHeight: 36 }} onClick={() => setEvalOpen(true)}>
+              {t('Evaluate')}
+            </button>
+          </div>
+        </section>
+      )}
+
       <section className="card">
         <div className="card-head">
           <div>
             <h2 className="h-section">{t('Training analytics')}</h2>
             <div className="tiny muted">{t('Volume, calories & muscle coverage map')}</div>
+          </div>
+          <div className="row" style={{ gap: 6 }}>
+            <span
+              className="badge num"
+              style={{
+                color: periodStats.trainingScore >= 80 ? 'var(--good)' : periodStats.trainingScore >= 50 ? 'var(--carbs)' : 'var(--danger)',
+              }}
+            >
+              {t('Score {n}/100', { n: periodStats.trainingScore })}
+            </span>
+            <button type="button" className="btn ghost tiny" style={{ minHeight: 0, padding: '2px 6px' }} onClick={() => setEvalOpen(true)}>
+              {t('1RM eval')}
+            </button>
           </div>
         </div>
         <div className="chips" style={{ marginBottom: 12 }}>
@@ -454,6 +490,7 @@ export function Training() {
       )}
       {picked && <TrainingLogSheet date={todayISO()} exercise={picked} onClose={() => setPicked(null)} />}
       {editingEntry && <TrainingLogSheet date={editingEntry.date} entry={editingEntry} onClose={() => setEditingEntry(null)} />}
+      {evalOpen && <MonthlyEvaluationSheet date={today} onClose={() => setEvalOpen(false)} />}
       {trialOpen && <TrialSheet onClose={() => setTrialOpen(false)} />}
       {creating && (
         <Sheet title={t('New exercise')} onClose={() => setCreating(false)}>

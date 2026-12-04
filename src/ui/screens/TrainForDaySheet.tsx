@@ -119,9 +119,10 @@ export function TrainForDaySheet({
   }, [history]);
 
   // 7-day muscle heat to highlight which muscles inside the selected groups should be prioritized
+  const goal = profile?.goal ?? 'build';
   const recentHeat = useMemo(
-    () => trainingPeriodStats(history, exercises, date, '7d').muscleHeat,
-    [history, exercises, date],
+    () => trainingPeriodStats(history, exercises, date, '7d', goal).muscleHeat,
+    [history, exercises, date, goal],
   );
   const selectedPriorityHeat = useMemo(() => {
     const set = new Set(selectedGroups);

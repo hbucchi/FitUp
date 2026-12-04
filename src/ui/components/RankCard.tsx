@@ -76,6 +76,24 @@ export function RankCard() {
         <div className="bar" style={{ height: 10 }}>
           <span style={{ width: `${Math.min(1, r.toNext) * 100}%`, background: 'linear-gradient(90deg, var(--sea), var(--accent))' }} />
         </div>
+        {(r.summary.progression.buffer > 0 || r.summary.progression.consistentDeclines > 0 || r.summary.progression.improvedCount > 0) && (
+          <div className="row between tiny" style={{ marginTop: 8, gap: 6 }}>
+            <span className="muted">
+              {r.summary.progression.status === 'improving'
+                ? t('Improving · earning buffer')
+                : r.summary.progression.status === 'declining'
+                  ? t('Consistent drop · losing points')
+                  : r.summary.progression.status === 'dip'
+                    ? t('Single dip · no penalty')
+                    : t('Maintaining · tiny drift')}
+            </span>
+            {r.summary.progression.buffer > 0 && (
+              <span className="badge sea num">
+                {t('Buffer +{n}', { n: r.summary.progression.buffer.toFixed(1) })}
+              </span>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Single-line horizontally scrollable Tier & Level ladder with rubber-band edges */}

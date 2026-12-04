@@ -1,4 +1,4 @@
-import type { BodyLog, CheckIn, FoodEntry, Habit, HabitLog, TrainingEntry, TrialKind, TrialResult, WaterLog } from './types';
+import type { BodyLog, CheckIn, FoodEntry, Goal, Habit, HabitLog, StrengthSet, TrainingEntry, TrialKind, TrialResult, WaterLog } from './types';
 import { addDays } from './programs';
 import { startOfWeek } from './reschedule';
 import { rollingWeightAverage } from './metrics';
@@ -269,17 +269,175 @@ export function wellbeingSeries(checkIns: CheckIn[], endDate: string, days = 14)
 export type AnalyticsPeriod = '7d' | '30d' | '90d' | 'all';
 export type MuscleHeatStatus = 'red' | 'amber' | 'green';
 
+export interface MuscleVolumeLandmark {
+  /** Minimum Effective Volume (stimulating fractional sets / week for growth). */
+  mev: number;
+  /** Optimal weekly target (MAV — 100% score for build/hypertrophy). */
+  opt: number;
+  /** Evidence-based rep range sweet spot for this muscle group. */
+  repRange: string;
+  /** Relative contribution weight to the overall 0–100 training score. */
+  weight: number;
+}
+
+/**
+ * Per-muscle weekly stimulating fractional set landmarks (Pelland et al. 2025,
+ * Baz-Valle et al. 2022, Schoenfeld et al. 2017, RP Volume Landmarks).
+ */
+export const MUSCLE_VOLUME_LANDMARKS: Record<MuscleGroupId, MuscleVolumeLandmark> = {
+  back:       { mev: 10, opt: 16, repRange: '6–15',  weight: 1.3 },
+  quads:      { mev: 8,  opt: 14, repRange: '6–15',  weight: 1.3 },
+  chest:      { mev: 8,  opt: 14, repRange: '6–15',  weight: 1.2 },
+  shoulders:  { mev: 8,  opt: 14, repRange: '8–20',  weight: 1.1 },
+  glutes:     { mev: 6,  opt: 12, repRange: '6–15',  weight: 1.2 },
+  triceps:    { mev: 6,  opt: 12, repRange: '8–15',  weight: 0.9 },
+  biceps:     { mev: 6,  opt: 10, repRange: '8–15',  weight: 0.9 },
+  hamstrings: { mev: 6,  opt: 10, repRange: '6–12',  weight: 1.1 },
+  calves:     { mev: 6,  opt: 10, repRange: '10–20', weight: 0.7 },
+  core:       { mev: 6,  opt: 10, repRange: '10–20', weight: 0.8 },
+  adductors:  { mev: 4,  opt: 8,  repRange: '8–15',  weight: 0.6 },
+  forearms:   { mev: 4,  opt: 8,  repRange: '10–20', weight: 0.6 },
+};
+
+/** Goal-adjusted volume multiplier (hypertrophy vs recomp vs fat-loss muscle retention). */
+export const GOAL_VOLUME_FACTOR: Record<Goal, number> = {
+  build: 1.0,
+  recomp: 0.7,
+  cut: 0.55,
+};
+
+/** Safe submaximal 1RM estimate (Epley formula). */
+export function estimateE1rm(weightKg: number, reps: number): number {
+  if (weightKg <= 0 || reps <= 0) return 0;
+  return Math.round(weightKg * (1 + Math.min(reps, 30) / 30) * 10) / 10;
+}
+
+export interface EvaluationSummary {
+  /** Latest e1RM per exerciseId (prefers latest monthly evaluation; falls back to 90d best). */
+  e1rmByExercise: Map<string, number>;
+  /** Exercises that have an explicit monthly evaluation baseline. */
+  evaluatedIds: Set<string>;
+  /** Most recent date of any evaluation entry (YYYY-MM-DD). */
+  lastEvalDate?: string;
+  /** Days since last monthly evaluation (undefined if never evaluated). */
+  daysSinceEval?: number;
+  /** True when user should perform a monthly safe strength evaluation (>= 30d or never). */
+  evalDue: boolean;
+}
+
+/**
+ * Resolve each exercise's reference e1RM from the user's latest monthly safe evaluation
+ * (falling back to best 90-day e1RM for exercises not yet evaluated).
+ */
+export function latestEvaluationBaselines(entries: TrainingEntry[], today: string): EvaluationSummary {
+  const evalByEx = new Map<string, { date: string; e1rm: number }>();
+  const best90ByEx = new Map<string, number>();
+  const cut90 = addDays(today, -90);
+  let lastEvalDate: string | undefined;
+  let hasStrength = false;
+
+  for (const tr of entries) {
+    if (tr.kind !== 'strength' || !tr.sets?.length || tr.date > today) continue;
+    hasStrength = true;
+    const topE1rm = Math.max(0, ...tr.sets.map((s) => estimateE1rm(s.weightKg, s.reps)));
+    if (topE1rm <= 0) continue;
+
+    if (tr.evaluation) {
+      if (!lastEvalDate || tr.date > lastEvalDate) lastEvalDate = tr.date;
+      const prev = evalByEx.get(tr.exerciseId);
+      if (!prev || tr.date >= prev.date) {
+        evalByEx.set(tr.exerciseId, { date: tr.date, e1rm: topE1rm });
+      }
+    }
+    if (tr.date >= cut90) {
+      best90ByEx.set(tr.exerciseId, Math.max(best90ByEx.get(tr.exerciseId) ?? 0, topE1rm));
+    }
+  }
+
+  const e1rmByExercise = new Map<string, number>();
+  const evaluatedIds = new Set<string>();
+  for (const [id, v] of best90ByEx.entries()) e1rmByExercise.set(id, v);
+  for (const [id, v] of evalByEx.entries()) {
+    e1rmByExercise.set(id, v.e1rm);
+    evaluatedIds.add(id);
+  }
+
+  const daysSinceEval = lastEvalDate
+    ? Math.max(0, Math.round((Date.parse(today) - Date.parse(lastEvalDate)) / 86400000))
+    : undefined;
+
+  return {
+    e1rmByExercise,
+    evaluatedIds,
+    lastEvalDate,
+    daysSinceEval,
+    evalDue: hasStrength && (daysSinceEval == null || daysSinceEval >= 30),
+  };
+}
+
+/**
+ * Deterministic set quality multiplier (0.0–1.0) combining relative load (% of e1RM),
+ * rep range (Schoenfeld 2021), and proximity to failure (Robinson 2024/2026).
+ */
+export function setQualityMultiplier(
+  set: StrengthSet,
+  baselineE1rmKg: number,
+  isBodyweight = false,
+): number {
+  if (set.reps <= 0) return 0;
+
+  let qLoad = 1.0;
+  if (!isBodyweight && baselineE1rmKg > 0 && set.weightKg > 0) {
+    const pct = set.weightKg / baselineE1rmKg;
+    if (pct >= 0.65) qLoad = 1.0;
+    else if (pct >= 0.5) qLoad = 0.75;
+    else if (pct >= 0.35) qLoad = 0.4;
+    else qLoad = 0.15;
+  } else if (!isBodyweight && baselineE1rmKg > 0 && set.weightKg <= 0) {
+    qLoad = 0.15;
+  }
+
+  let qReps = 1.0;
+  if (set.reps >= 5 && set.reps <= 20) qReps = 1.0;
+  else if ((set.reps >= 3 && set.reps <= 4) || (set.reps >= 21 && set.reps <= 30)) qReps = 0.85;
+  else if (set.reps <= 2) qReps = 0.65;
+  else qReps = 0.5;
+
+  let qEffort = 0.9;
+  if (set.rir != null) {
+    if (set.rir <= 2) qEffort = 1.0;
+    else if (set.rir === 3) qEffort = 0.85;
+    else if (set.rir === 4) qEffort = 0.6;
+    else qEffort = 0.25;
+  }
+
+  return Math.round(qLoad * qReps * qEffort * 1000) / 1000;
+}
+
 export interface MuscleHeatEntry {
   groupId: MuscleGroupId;
   label: string;
+  /** Stimulating fractional sets (load/rep/effort-weighted, high=1, med=0.5, low=0.33). */
   effectiveSets: number;
+  /** Goal-scaled MEV sets for the period. */
+  mevSets: number;
+  /** Goal-scaled optimal (MAV) sets for the period. */
   targetSets: number;
+  /** 0–100 muscle training score for the period. */
+  score: number;
+  /** Recommended rep range for this muscle group. */
+  repRange: string;
+  /** True if volume exceeds ~1.4x optimal (approaching MRV / recovery limit). */
+  overMRV: boolean;
   status: MuscleHeatStatus;
   lastDate?: string;
 }
 
 export interface TrainingPeriodSummary {
   period: AnalyticsPeriod;
+  goal: Goal;
+  /** Weighted overall 0–100 muscle training score across all 12 muscle groups. */
+  trainingScore: number;
   sessions: number;
   activeDays: number;
   totalSets: number;
@@ -292,20 +450,22 @@ export interface TrainingPeriodSummary {
 }
 
 /**
- * Aggregate training statistics (volume, calories, sets, sessions, duration) and
- * Red / Amber / Green muscle-group coverage over a chosen period (7d, 30d, 90d, or all).
+ * Aggregate training statistics (volume, calories, sets, sessions, duration),
+ * overall 0–100 goal-aware muscle training score, and Red / Amber / Green muscle heat map.
  */
 export function trainingPeriodStats(
   entries: TrainingEntry[],
-  exercises: { id: string; group: string }[],
+  exercises: { id: string; group: string; equipment?: string }[],
   today: string,
   period: AnalyticsPeriod,
+  goal: Goal = 'build',
 ): TrainingPeriodSummary {
   const days = period === '7d' ? 7 : period === '30d' ? 30 : period === '90d' ? 90 : undefined;
   const from = days ? addDays(today, -(days - 1)) : undefined;
   const filtered = entries.filter((e) => e.date <= today && (!from || e.date >= from));
 
-  const groupById = new Map(exercises.map((e) => [e.id, e.group]));
+  const exById = new Map(exercises.map((e) => [e.id, e]));
+  const baselines = latestEvaluationBaselines(entries, today);
   const sessionKeys = new Set<string>();
   const activeDates = new Set<string>();
   let totalSets = 0;
@@ -324,15 +484,20 @@ export function trainingPeriodStats(
     totalMinutes += tr.durationMin;
 
     if (tr.kind === 'strength' && tr.sets?.length) {
-      const setCount = tr.sets.length;
-      totalSets += setCount;
+      const ex = exById.get(tr.exerciseId);
+      const isBw = ex?.equipment === 'Bodyweight' || ex?.equipment === 'Band';
+      const baseE1rm = baselines.e1rmByExercise.get(tr.exerciseId) ?? 0;
+
+      let stimulatingSets = 0;
+      totalSets += tr.sets.length;
       for (const s of tr.sets) {
         totalReps += s.reps;
         totalVolumeKg += s.reps * s.weightKg;
+        stimulatingSets += setQualityMultiplier(s, baseE1rm, isBw);
       }
 
-      const em = musclesForExercise(tr.exerciseId, groupById.get(tr.exerciseId));
-      // Credit each muscle group by the highest activation tier this exercise gives it (high=1.0, med=0.5, low=0.2)
+      const em = musclesForExercise(tr.exerciseId, ex?.group);
+      // Pelland et al. (2025) fractional credit: high = 1.0, medium = 0.5, low = 0.33
       const groupCredit = new Map<MuscleGroupId, number>();
       const apply = (parts: MusclePartId[], w: number) => {
         for (const pid of parts) {
@@ -342,46 +507,67 @@ export function trainingPeriodStats(
       };
       apply(em.high, 1.0);
       apply(em.medium, 0.5);
-      apply(em.low, 0.2);
+      apply(em.low, 0.33);
 
       for (const [g, w] of groupCredit.entries()) {
-        effSetsByGroup.set(g, (effSetsByGroup.get(g) ?? 0) + setCount * w);
+        effSetsByGroup.set(g, (effSetsByGroup.get(g) ?? 0) + stimulatingSets * w);
         const prev = lastDateByGroup.get(g);
         if (!prev || tr.date > prev) lastDateByGroup.set(g, tr.date);
       }
     }
   }
 
-  // Weeks spanned for scaling green/amber thresholds (~6 effective sets/week = properly worked)
   let weeksSpan = days ? days / 7 : 4;
   if (!days && filtered.length > 0) {
     const earliest = filtered.reduce((min, e) => (e.date < min ? e.date : min), filtered[0].date);
     const diffDays = Math.max(7, Math.round((Date.parse(today) - Date.parse(earliest)) / 86400000) + 1);
     weeksSpan = diffDays / 7;
   }
-  const targetSets = Math.max(4, Math.round(weeksSpan * 6));
+  const goalFactor = GOAL_VOLUME_FACTOR[goal] ?? 1.0;
+
+  let weightedScoreSum = 0;
+  let weightTotal = 0;
 
   const muscleHeat: MuscleHeatEntry[] = MUSCLE_GROUPS.map((g) => {
-    const raw = effSetsByGroup.get(g.id) ?? 0;
-    const effectiveSets = Math.round(raw * 10) / 10;
-    const status: MuscleHeatStatus =
-      effectiveSets >= targetSets
-        ? 'green'
-        : effectiveSets >= targetSets * 0.35
-          ? 'amber'
-          : 'red';
+    const lm = MUSCLE_VOLUME_LANDMARKS[g.id];
+    const mevSets = Math.max(1, Math.round(lm.mev * goalFactor * weeksSpan * 10) / 10);
+    const targetSets = Math.max(2, Math.round(lm.opt * goalFactor * weeksSpan * 10) / 10);
+    const effectiveSets = Math.round((effSetsByGroup.get(g.id) ?? 0) * 10) / 10;
+
+    // Diminishing-returns 0–100 score: 0..MEV -> 0..50, MEV..Target -> 50..100
+    let score = 0;
+    if (effectiveSets <= mevSets) {
+      score = Math.round((effectiveSets / mevSets) * 50);
+    } else {
+      score = Math.min(100, Math.round(50 + ((effectiveSets - mevSets) / Math.max(1, targetSets - mevSets)) * 50));
+    }
+
+    const status: MuscleHeatStatus = score >= 80 ? 'green' : score >= 50 ? 'amber' : 'red';
+    const overMRV = effectiveSets > targetSets * 1.4;
+
+    weightedScoreSum += score * lm.weight;
+    weightTotal += lm.weight;
+
     return {
       groupId: g.id,
       label: g.label,
       effectiveSets,
+      mevSets,
       targetSets,
+      score,
+      repRange: lm.repRange,
+      overMRV,
       status,
       lastDate: lastDateByGroup.get(g.id),
     };
   });
 
+  const trainingScore = weightTotal > 0 ? Math.round(weightedScoreSum / weightTotal) : 0;
+
   return {
     period,
+    goal,
+    trainingScore,
     sessions: sessionKeys.size,
     activeDays: activeDates.size,
     totalSets,

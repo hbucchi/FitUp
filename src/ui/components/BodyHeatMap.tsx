@@ -135,14 +135,27 @@ export function BodyHeatMap({ muscleHeat }: { muscleHeat: MuscleHeatEntry[] }) {
       {/* Selected muscle detail — expands smoothly with directional mask reveal */}
       <Expandable open={!!active}>
         {active && (
-          <div key={active.groupId} className="notice small row between mask-reveal" style={{ gap: 8 }}>
-            <div>
-              <strong>{t(active.label)}</strong> ·{' '}
-              <span className="num">{t('{a}/{b} eff. sets', { a: active.effectiveSets, b: active.targetSets })}</span>
+          <div key={active.groupId} className="notice small stack mask-reveal" style={{ gap: 4 }}>
+            <div className="row between" style={{ gap: 8 }}>
+              <div>
+                <strong>{t(active.label)}</strong> ·{' '}
+                <span className="num" style={{ fontWeight: 700, color: STATUS_COLOR[active.status] }}>
+                  {active.score}/100
+                </span>
+              </div>
+              <span className="tiny muted">
+                {active.lastDate ? prettyDate(active.lastDate) : t('Not trained')}
+              </span>
             </div>
-            <span className="tiny muted">
-              {active.lastDate ? prettyDate(active.lastDate) : t('Not trained')}
-            </span>
+            <div className="row between tiny muted" style={{ gap: 8 }}>
+              <span className="num">{t('{a}/{b} stim. sets', { a: active.effectiveSets, b: active.targetSets })}</span>
+              <span className="num">{t('Best range: {r} reps', { r: active.repRange })}</span>
+            </div>
+            {active.overMRV && (
+              <div className="tiny" style={{ color: 'var(--carbs)', fontWeight: 600 }}>
+                {t('High volume (near MRV) — prioritize recovery.')}
+              </div>
+            )}
           </div>
         )}
       </Expandable>
@@ -167,7 +180,7 @@ export function BodyHeatMap({ muscleHeat }: { muscleHeat: MuscleHeatEntry[] }) {
                 background: isSel ? color : `color-mix(in srgb, ${color} 15%, transparent)`,
               }}
             >
-              <span style={{ color: isSel ? 'inherit' : color }}>●</span> {t(m.label)} <span className="num" style={{ opacity: 0.8 }}>{m.effectiveSets}</span>
+              <span style={{ color: isSel ? 'inherit' : color }}>●</span> {t(m.label)} <span className="num" style={{ opacity: 0.85 }}>{m.score}</span>
             </button>
           );
         })}

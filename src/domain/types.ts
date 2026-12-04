@@ -317,6 +317,8 @@ export interface TrainingEntry {
   notes?: string;
   /** set when this was logged as part of a planned session */
   planSessionId?: string;
+  /** true when logged as part of the monthly safe submaximal e1RM evaluation */
+  evaluation?: boolean;
 }
 
 // ── Objective & levels ─────────────────────────────────────────

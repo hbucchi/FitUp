@@ -117,29 +117,41 @@ describe('analytics time-series', () => {
     expect(wb[1]).toEqual({ date: '2026-11-29', sleep: 7.5, mood: 4, energy: 5, stress: 2, soreness: 3 });
   });
 
-  test('trainingPeriodStats aggregates period totals and Red/Amber/Green muscle heat map', () => {
+  test('trainingPeriodStats scores heavy vs light sets against monthly evaluation e1RM, scales by goal, and computes Red/Amber/Green heat', () => {
     const entries: TrainingEntry[] = [
-      // 10 sets of bench press within last 7 days -> chest green, triceps amber/green
+      // Monthly evaluation baseline: bench 80 kg x 8 -> e1RM 101.3 kg
+      {
+        id: 'eval1',
+        date: '2026-11-20',
+        exerciseId: 'ex:bench',
+        exerciseName: 'Barbell bench press',
+        kind: 'strength',
+        durationMin: 4,
+        kcal: 20,
+        evaluation: true,
+        sets: [{ reps: 8, weightKg: 80, rir: 1 }],
+      },
+      // 14 heavy working sets of bench press within 7d -> chest green (100/100)
       {
         id: 'e1',
         date: '2026-11-28',
         exerciseId: 'ex:bench',
         exerciseName: 'Barbell bench press',
         kind: 'strength',
-        durationMin: 35,
-        kcal: 220,
-        sets: Array.from({ length: 10 }, () => ({ reps: 10, weightKg: 80 })),
+        durationMin: 45,
+        kcal: 280,
+        sets: Array.from({ length: 14 }, () => ({ reps: 10, weightKg: 75, rir: 1 })),
       },
-      // 4 sets of barbell curl within last 7 days -> biceps amber
+      // 7 working sets of barbell curl within 7d -> biceps amber (60–75), forearms fractional (0.33)
       {
         id: 'e2',
         date: '2026-11-29',
         exerciseId: 'ex:curl-bb',
         exerciseName: 'Barbell curl',
         kind: 'strength',
-        durationMin: 15,
-        kcal: 85,
-        sets: Array.from({ length: 4 }, () => ({ reps: 10, weightKg: 30 })),
+        durationMin: 18,
+        kcal: 95,
+        sets: Array.from({ length: 7 }, () => ({ reps: 10, weightKg: 30, rir: 2 })),
       },
       // Older entry (20 days ago) excluded from 7d, included in 30d
       {
@@ -154,18 +166,32 @@ describe('analytics time-series', () => {
       },
     ];
 
-    const stats7 = trainingPeriodStats(entries, SEED_EXERCISES, '2026-11-29', '7d');
-    expect(stats7.totalVolumeKg).toBe(10 * 10 * 80 + 4 * 10 * 30);
-    expect(stats7.totalKcal).toBe(305);
-    expect(stats7.totalSets).toBe(14);
-    expect(stats7.sessions).toBe(2);
-    expect(stats7.muscleHeat.find((m) => m.groupId === 'chest')?.status).toBe('green');
-    expect(stats7.muscleHeat.find((m) => m.groupId === 'biceps')?.status).toBe('amber');
-    expect(stats7.muscleHeat.find((m) => m.groupId === 'calves')?.status).toBe('red');
+    const stats7Build = trainingPeriodStats(entries, SEED_EXERCISES, '2026-11-29', '7d', 'build');
+    expect(stats7Build.totalKcal).toBe(375);
+    expect(stats7Build.totalSets).toBe(21);
+    expect(stats7Build.trainingScore).toBeGreaterThan(0);
+    expect(stats7Build.muscleHeat.find((m) => m.groupId === 'chest')?.status).toBe('green');
+    expect(stats7Build.muscleHeat.find((m) => m.groupId === 'biceps')?.status).toBe('amber');
+    expect(stats7Build.muscleHeat.find((m) => m.groupId === 'calves')?.status).toBe('red');
+    // Forearms received fractional credit (~1/3 per curl set)
+    expect(stats7Build.muscleHeat.find((m) => m.groupId === 'forearms')!.effectiveSets).toBeGreaterThan(2);
 
-    const stats30 = trainingPeriodStats(entries, SEED_EXERCISES, '2026-11-29', '30d');
-    expect(stats30.totalKcal).toBe(605);
-    expect(stats30.totalSets).toBe(19);
-    expect(stats30.sessions).toBe(3);
+    // Cutting goal requires less weekly volume -> same work achieves a higher score
+    const stats7Cut = trainingPeriodStats(entries, SEED_EXERCISES, '2026-11-29', '7d', 'cut');
+    expect(stats7Cut.trainingScore).toBeGreaterThan(stats7Build.trainingScore);
+
+    // Light warmup sets (25 kg vs 101.3 kg e1RM) count far less than heavy working sets (75 kg)
+    const lightEntry: TrainingEntry = {
+      id: 'light',
+      date: '2026-11-28',
+      exerciseId: 'ex:bench',
+      exerciseName: 'Barbell bench press',
+      kind: 'strength',
+      durationMin: 20,
+      kcal: 90,
+      sets: Array.from({ length: 14 }, () => ({ reps: 10, weightKg: 25, rir: 5 })),
+    };
+    const lightStats = trainingPeriodStats([entries[0], lightEntry], SEED_EXERCISES, '2026-11-29', '7d', 'build');
+    expect(lightStats.muscleHeat.find((m) => m.groupId === 'chest')!.score).toBeLessThan(20);
   });
 });

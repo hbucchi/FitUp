@@ -142,6 +142,101 @@ export function decayFor(idleDay: number): number {
 const dayMs = 86400000;
 const toDay = (iso: string) => Math.round(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / dayMs);
 
+export type ProgressionStatus = 'improving' | 'maintaining' | 'dip' | 'declining';
+
+export interface StrengthProgressionSummary {
+  /** Protective buffer points earned by improving (absorbs maintenance drift & declines). */
+  buffer: number;
+  /** Bonus rank points earned from strength improvements. */
+  bonus: number;
+  /** Net rank points lost after buffer absorption (from tiny maintenance drift or consistent declines). */
+  penalty: number;
+  /** Number of exercise sessions that beat previous baseline (> +1.5%). */
+  improvedCount: number;
+  /** Number of consecutive declining sessions (2+ in a row) that triggered a penalty. */
+  consistentDeclines: number;
+  /** Current overall strength progression trend. */
+  status: ProgressionStatus;
+}
+
+/**
+ * Evaluate chronological strength progression per exercise:
+ * - Improving (> +1.5% e1RM over baseline): earns protective buffer (+0.35) & bonus (+0.25)
+ * - Maintaining (within -3% to +1.5%): loses a tiny maintenance drift (-0.08, absorbed by buffer first)
+ * - Lowering occasionally (1 single drop > 3%): NOT penalized (forgiven)
+ * - Lowering consistently (2+ consecutive drops > 3%): loses points (-0.45 each, absorbed by buffer first)
+ */
+export function evaluateStrengthProgression(entries: TrainingEntry[]): StrengthProgressionSummary {
+  const strength = entries
+    .filter((e) => e.kind === 'strength' && e.sets?.length)
+    .sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')));
+
+  const stateByEx = new Map<string, { baseline: number; declineStreak: number }>();
+  let buffer = 0;
+  let bonus = 0;
+  let penalty = 0;
+  let improvedCount = 0;
+  let consistentDeclines = 0;
+  let lastEvent: ProgressionStatus = 'maintaining';
+
+  const deduct = (amount: number) => {
+    const fromBuf = Math.min(buffer, amount);
+    buffer -= fromBuf;
+    const rem = amount - fromBuf;
+    if (rem > 0) penalty += rem;
+  };
+
+  for (const tr of strength) {
+    const sets = tr.sets!.filter((s) => s.reps > 0);
+    if (!sets.length) continue;
+    const hasWeight = sets.some((s) => s.weightKg > 0);
+    const metric = hasWeight
+      ? Math.max(...sets.map((s) => s.weightKg * (1 + Math.min(s.reps, 30) / 30)))
+      : Math.max(...sets.map((s) => s.reps));
+    if (metric <= 0) continue;
+
+    const prev = stateByEx.get(tr.exerciseId);
+    if (!prev) {
+      stateByEx.set(tr.exerciseId, { baseline: metric, declineStreak: 0 });
+      continue;
+    }
+
+    if (metric > prev.baseline * 1.015) {
+      // Improved: update baseline, reset decline streak, earn protective buffer + bonus
+      stateByEx.set(tr.exerciseId, { baseline: metric, declineStreak: 0 });
+      buffer = Math.min(12, buffer + 0.35);
+      bonus += 0.25;
+      improvedCount += 1;
+      lastEvent = 'improving';
+    } else if (metric >= prev.baseline * 0.97) {
+      // Maintained: reset decline streak, tiny maintenance drift (absorbed by buffer first)
+      stateByEx.set(tr.exerciseId, { baseline: prev.baseline, declineStreak: 0 });
+      deduct(0.08);
+      lastEvent = 'maintaining';
+    } else {
+      // Lowered (> 3% drop): 1st dip is forgiven; 2+ consecutive dips lose points
+      const nextStreak = prev.declineStreak + 1;
+      stateByEx.set(tr.exerciseId, { baseline: prev.baseline, declineStreak: nextStreak });
+      if (nextStreak === 1) {
+        lastEvent = 'dip';
+      } else {
+        deduct(0.45);
+        consistentDeclines += 1;
+        lastEvent = 'declining';
+      }
+    }
+  }
+
+  return {
+    buffer: Math.round(buffer * 100) / 100,
+    bonus: Math.round(bonus * 100) / 100,
+    penalty: Math.round(penalty * 100) / 100,
+    improvedCount,
+    consistentDeclines,
+    status: lastEvent,
+  };
+}
+
 export interface PointsSummary {
   total: number;
   /** points earned (before inactivity losses) */
@@ -153,18 +248,21 @@ export interface PointsSummary {
   /** points being lost per day right now, and per day from tomorrow */
   drainToday: number;
   drainTomorrow: number;
+  /** strength progression buffer / bonus / consistent-decline summary */
+  progression: StrengthProgressionSummary;
   byDate: Map<string, number>;
   /** per training entry id, after the daily cap */
   byEntry: Map<string, number>;
 }
 
 /**
- * Total points with the daily cap and, when `today` is given, the inactivity drain applied day by
- * day in order (so a later workout earns on top of what was left, and the total can't go below 0).
+ * Total points with the daily cap and, when `today` is given, the inactivity drain and
+ * strength progression buffer/bonus/decline rules applied in order.
  */
 export function trainingPoints(entries: TrainingEntry[], exercises: Exercise[], bodyLog: BodyLog[], profileWeightKg: number, today?: string, paused = false): PointsSummary {
   const byId = new Map(exercises.map((e) => [e.id, e]));
   const logs = [...bodyLog].sort((a, b) => a.date.localeCompare(b.date));
+  const progression = evaluateStrengthProgression(entries);
   const raw = new Map<string, { id: string; pts: number }[]>();
   for (const e of entries) {
     const pts = entryPoints(e, byId.get(e.exerciseId), weightOn(e.date, logs, profileWeightKg));
@@ -182,7 +280,7 @@ export function trainingPoints(entries: TrainingEntry[], exercises: Exercise[], 
     byDate.set(date, sum * scale);
     earned += sum * scale;
   }
-  if (!today || byDate.size === 0 || paused) return { total: earned, earned, lost: 0, idleDays: 0, drainToday: 0, drainTomorrow: 0, byDate, byEntry };
+  if (!today || byDate.size === 0 || paused) return { total: earned, earned, lost: 0, idleDays: 0, drainToday: 0, drainTomorrow: 0, progression, byDate, byEntry };
 
   // walk the calendar from the first workout to today
   const days = [...byDate.entries()].map(([d, p]) => [toDay(d), p] as const).sort((a, b) => a[0] - b[0]);
@@ -206,7 +304,9 @@ export function trainingPoints(entries: TrainingEntry[], exercises: Exercise[], 
   }
   // entries dated in the future (planned ahead) still count
   for (; i < days.length; i++) total += days[i][1];
-  return { total, earned, lost, idleDays: idle, drainToday: decayFor(idle), drainTomorrow: decayFor(idle + 1), byDate, byEntry };
+  // apply strength progression bonus & consistent-decline penalty (buffer already cushioned inside progression)
+  total = Math.max(0, total + progression.bonus - progression.penalty);
+  return { total, earned, lost: lost + progression.penalty, idleDays: idle, drainToday: decayFor(idle), drainTomorrow: decayFor(idle + 1), progression, byDate, byEntry };
 }
 
 // ── Ranks ──────────────────────────────────────────────────────────────

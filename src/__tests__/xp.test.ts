@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { SEED_EXERCISES } from '../domain/exercises';
 import { addDays } from '../domain/programs';
 import type { TrainingEntry } from '../domain/types';
-import { DAILY_CAP, decayFor, rankName, RANKS, THRESHOLDS, TIERS, ZEUS_POINTS, setPoints, standing, trainingPoints } from '../domain/xp';
+import { DAILY_CAP, decayFor, evaluateStrengthProgression, rankName, RANKS, THRESHOLDS, TIERS, ZEUS_POINTS, setPoints, standing, trainingPoints } from '../domain/xp';
 
 const ex = (id: string) => SEED_EXERCISES.find((e) => e.id === `ex:${id}`)!;
 const BW = 80;
@@ -115,6 +115,55 @@ describe('inactivity drain', () => {
     expect(s.total).toBeCloseTo(60 - 7 + 1);
     expect(s.idleDays).toBe(5);
     expect(s.lost).toBeCloseTo(7);
+  });
+});
+
+describe('strength progression buffer & decline rules', () => {
+  const bench = (date: string, kg: number, reps = 8): TrainingEntry => ({
+    id: `${date}-${kg}`,
+    date,
+    exerciseId: 'ex:bench',
+    exerciseName: 'Barbell bench press',
+    kind: 'strength',
+    durationMin: 20,
+    kcal: 120,
+    sets: [{ reps, weightKg: kg }],
+  });
+
+  test('improving earns protective buffer and bonus', () => {
+    const res = evaluateStrengthProgression([bench('2026-01-01', 80), bench('2026-01-08', 85)]);
+    expect(res.status).toBe('improving');
+    expect(res.buffer).toBeGreaterThan(0);
+    expect(res.bonus).toBeGreaterThan(0);
+    expect(res.penalty).toBe(0);
+  });
+
+  test('maintaining loses a tiny bit (or consumes buffer first)', () => {
+    const noBuf = evaluateStrengthProgression([bench('2026-01-01', 80), bench('2026-01-08', 80)]);
+    expect(noBuf.status).toBe('maintaining');
+    expect(noBuf.penalty).toBeGreaterThan(0);
+    expect(noBuf.penalty).toBeLessThan(0.15);
+
+    // With buffer earned from improvement, maintenance drift is absorbed by buffer
+    const withBuf = evaluateStrengthProgression([bench('2026-01-01', 80), bench('2026-01-08', 85), bench('2026-01-15', 85)]);
+    expect(withBuf.penalty).toBe(0);
+    expect(withBuf.buffer).toBeLessThan(0.35);
+  });
+
+  test('an occasional single dip is not penalized, but consistent drops lose points', () => {
+    const singleDip = evaluateStrengthProgression([bench('2026-01-01', 80), bench('2026-01-08', 70)]);
+    expect(singleDip.status).toBe('dip');
+    expect(singleDip.penalty).toBe(0);
+    expect(singleDip.consistentDeclines).toBe(0);
+
+    const consistentDrop = evaluateStrengthProgression([
+      bench('2026-01-01', 80),
+      bench('2026-01-08', 70),
+      bench('2026-01-15', 68),
+    ]);
+    expect(consistentDrop.status).toBe('declining');
+    expect(consistentDrop.consistentDeclines).toBe(1);
+    expect(consistentDrop.penalty).toBeGreaterThan(0.3);
   });
 });
 
