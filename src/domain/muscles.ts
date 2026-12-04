@@ -552,3 +552,84 @@ export function suggestReplacements(
     })
     .slice(0, limit);
 }
+
+export interface WorkoutPreset {
+  id: string;
+  label: string;
+  groups: MuscleGroupId[];
+}
+
+export const WORKOUT_PRESETS: WorkoutPreset[] = [
+  { id: 'legs', label: 'Legs', groups: ['quads', 'hamstrings', 'glutes', 'adductors', 'calves'] },
+  { id: 'push', label: 'Push', groups: ['chest', 'shoulders', 'triceps'] },
+  { id: 'pull', label: 'Pull', groups: ['back', 'biceps', 'forearms'] },
+  { id: 'arms', label: 'Arms', groups: ['biceps', 'triceps', 'forearms'] },
+  { id: 'upper', label: 'Upper body', groups: ['chest', 'back', 'shoulders', 'biceps', 'triceps'] },
+  { id: 'full', label: 'Full body', groups: ['chest', 'back', 'shoulders', 'quads', 'hamstrings', 'glutes', 'core'] },
+];
+
+export interface SuggestedExerciseItem {
+  exerciseId: string;
+  sets: number;
+  highHits: MusclePart[];
+  improves: MusclePart[];
+  hitsPriority: boolean;
+}
+
+/**
+ * Deterministically builds a complete workout that covers every anatomical muscle part
+ * in `targetGroups` at high intensity (respecting `excludedEquipment`).
+ * Exercises addressing `priorityGroups` (e.g. underworked muscles over the last 7 days)
+ * are prioritized earlier in the session and given 4 sets instead of 3.
+ */
+export function suggestCompleteWorkout(
+  exercises: Exercise[],
+  targetGroups: MuscleGroupId[],
+  excludedEquipment: string[] = [],
+  nameOf: (e: Exercise) => string = (e) => e.name,
+  priorityGroups: MuscleGroupId[] = [],
+  maxExercises = 8,
+): SuggestedExerciseItem[] {
+  const picked: SuggestedExerciseItem[] = [];
+  const pickedIds: string[] = [];
+  const prioritySet = new Set(priorityGroups);
+  const groupById = new Map(exercises.map((e) => [e.id, e.group]));
+
+  for (let step = 0; step < maxExercises; step++) {
+    const cov = coverageForExercises(pickedIds, targetGroups, groupById);
+    if (cov.allHigh) break;
+
+    const ranked = rankExercisesForGroups(exercises, targetGroups, pickedIds, nameOf, excludedEquipment)
+      .filter((r) => !pickedIds.includes(r.exercise.id) && r.benefitScore > 0);
+    if (!ranked.length) break;
+
+    // Slight boost for exercises whose high-intensity parts belong to prioritized (underworked) muscle groups
+    const scored = ranked.map((r) => {
+      const priorityImproves = r.improves.filter((p) => prioritySet.has(p.group)).length;
+      const priorityHigh = r.highHits.filter((p) => prioritySet.has(p.group)).length;
+      return {
+        ...r,
+        hitsPriority: priorityHigh > 0,
+        weightedScore: r.benefitScore + priorityImproves * 2.5,
+      };
+    });
+
+    scored.sort((a, b) => {
+      if (b.weightedScore !== a.weightedScore) return b.weightedScore - a.weightedScore;
+      if (b.benefitScore !== a.benefitScore) return b.benefitScore - a.benefitScore;
+      return nameOf(a.exercise).localeCompare(nameOf(b.exercise), undefined, { sensitivity: 'base' });
+    });
+
+    const best = scored[0];
+    pickedIds.push(best.exercise.id);
+    picked.push({
+      exerciseId: best.exercise.id,
+      sets: best.hitsPriority ? 4 : 3,
+      highHits: best.highHits,
+      improves: best.improves,
+      hitsPriority: best.hitsPriority,
+    });
+  }
+
+  return picked;
+}

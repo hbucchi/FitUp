@@ -5,9 +5,12 @@ import {
   EQUIPMENT_FILTERS,
   MUSCLE_GROUPS,
   rankExercisesForGroups,
+  suggestCompleteWorkout,
   suggestReplacements,
+  WORKOUT_PRESETS,
   type MuscleGroupId,
 } from '../../domain/muscles';
+import { trainingPeriodStats } from '../../domain/analytics';
 import { estimateActivity } from '../../domain/energy';
 import { nowHHMM, todayISO } from '../../domain/dates';
 import { fmt } from '../../domain/nutrients';
@@ -95,6 +98,7 @@ export function TrainForDaySheet({
   const [completedByEx, setCompletedByEx] = useState<Record<number, StrengthSet[]>>({});
   const [totalWorkoutSec, setTotalWorkoutSec] = useState(0);
   const [showSwap, setShowSwap] = useState(false);
+  const [setupSwapFor, setSetupSwapFor] = useState<string | null>(null);
   const [showEquipFilter, setShowEquipFilter] = useState(false);
   const [editingSet, setEditingSet] = useState<{ exIdx: number; setIdx: number; reps: number; weightKg: number } | null>(null);
   const [savedEntries, setSavedEntries] = useState<Record<number, TrainingEntry>>({});
@@ -113,10 +117,55 @@ export function TrainForDaySheet({
     return map;
   }, [history]);
 
+  // 7-day muscle heat to highlight which muscles inside the selected groups should be prioritized
+  const recentHeat = useMemo(
+    () => trainingPeriodStats(history, exercises, date, '7d').muscleHeat,
+    [history, exercises, date],
+  );
+  const selectedPriorityHeat = useMemo(() => {
+    const set = new Set(selectedGroups);
+    const order = { red: 0, amber: 1, green: 2 };
+    return recentHeat
+      .filter((h) => set.has(h.groupId))
+      .sort((a, b) => order[a.status] - order[b.status] || a.effectiveSets - b.effectiveSets);
+  }, [recentHeat, selectedGroups]);
+  const priorityGroupIds = useMemo(
+    () => selectedPriorityHeat.filter((h) => h.status === 'red').map((h) => h.groupId),
+    [selectedPriorityHeat],
+  );
+
   const toggleGroup = (g: MuscleGroupId) => {
     setSelectedGroups((prev) =>
       prev.includes(g) ? (prev.length > 1 ? prev.filter((x) => x !== g) : prev) : [...prev, g],
     );
+  };
+
+  const applyPreset = (groups: MuscleGroupId[]) => {
+    setSelectedGroups(groups);
+    setSetupSwapFor(null);
+  };
+
+  const handleSuggestWorkout = () => {
+    const suggested = suggestCompleteWorkout(
+      exercises,
+      selectedGroups,
+      excludedEquipment,
+      (e) => t(e.name),
+      priorityGroupIds,
+      8,
+    );
+    if (!suggested.length) return;
+    setPicked(suggested.map((s) => ({ exerciseId: s.exerciseId, sets: s.sets })));
+    setSetupSwapFor(null);
+    confirmAction(t('Suggested {n} exercises', { n: suggested.length }));
+  };
+
+  const swapPickedExercise = (oldId: string, newId: string) => {
+    setPicked((prev) =>
+      prev.map((p) => (p.exerciseId === oldId ? { ...p, exerciseId: newId } : p)),
+    );
+    setSetupSwapFor(null);
+    confirmAction(t('Exercise swapped'));
   };
 
   const selectedIds = useMemo(() => picked.map((p) => p.exerciseId), [picked]);
@@ -435,8 +484,29 @@ export function TrainForDaySheet({
             </div>
           </div>
 
-          {/* Target Muscle Groups */}
+          {/* Quick Splits (e.g. Legs, Push, Pull) + Target Muscle Groups */}
           <div>
+            <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Quick splits')}</div>
+            <div className="chips" style={{ marginBottom: 10, gap: 6 }}>
+              {WORKOUT_PRESETS.map((preset) => {
+                const active =
+                  preset.groups.length === selectedGroups.length &&
+                  preset.groups.every((g) => selectedGroups.includes(g));
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className="chip"
+                    style={{ padding: '4px 11px', fontSize: 12.5 }}
+                    aria-pressed={active}
+                    onClick={() => applyPreset(preset.groups)}
+                  >
+                    {t(preset.label)}
+                  </button>
+                );
+              })}
+            </div>
+
             <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Target muscle groups')}</div>
             <div className="chips">
               {MUSCLE_GROUPS.map((g) => (
@@ -445,6 +515,46 @@ export function TrainForDaySheet({
                 </button>
               ))}
             </div>
+          </div>
+
+          {/* Muscle Priority (last 7 days) + Suggest Complete Workout CTA */}
+          <div className="card" style={{ marginBottom: 0, padding: 14 }}>
+            <div className="row between" style={{ marginBottom: 8, gap: 8 }}>
+              <div className="eyebrow">{t('Muscles to prioritize (7d)')}</div>
+              <span className="tiny muted">
+                {priorityGroupIds.length > 0
+                  ? t('{n} priority', { n: priorityGroupIds.length })
+                  : t('Balanced')}
+              </span>
+            </div>
+            <div className="chips" style={{ gap: 5, marginBottom: 12 }}>
+              {selectedPriorityHeat.map((h) => {
+                const color = h.status === 'red' ? '#ef4444' : h.status === 'amber' ? '#f59e0b' : '#22c55e';
+                const tag = h.status === 'red' ? t('Priority') : h.status === 'amber' ? t('Needs more') : t('Worked');
+                return (
+                  <span
+                    key={h.groupId}
+                    className="chip"
+                    style={{
+                      padding: '3px 9px',
+                      fontSize: 11.5,
+                      cursor: 'default',
+                      borderColor: color,
+                      background: `color-mix(in srgb, ${color} 14%, transparent)`,
+                    }}
+                  >
+                    <span style={{ color }}>●</span> {t(h.label)} · <span className="muted">{tag}</span>
+                  </span>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="btn primary block"
+              onClick={handleSuggestWorkout}
+            >
+              ✦ {t('Suggest complete workout')}
+            </button>
           </div>
 
           {/* Avoid equipment filter (Hick's law: progressive disclosure) */}
@@ -502,6 +612,12 @@ export function TrainForDaySheet({
               {ranked.map(({ exercise, highHits, mediumHits, lowHits, benefitScore }) => {
                 const sel = picked.find((p) => p.exerciseId === exercise.id);
                 const isBest = !sel && benefitScore > 0 && benefitScore === topBenefit;
+                const isSwapping = sel && setupSwapFor === exercise.id;
+                const hitsPriority = highHits.some((p) => priorityGroupIds.includes(p.group));
+                const setupAlts = isSwapping
+                  ? suggestReplacements(exercise.id, exercises, excludedEquipment, (x) => t(x.name), 6)
+                      .filter((a) => !selectedIds.includes(a.exercise.id))
+                  : [];
                 return (
                   <li key={exercise.id} style={{ padding: '10px 0', borderBottom: '1px solid var(--line)' }}>
                     <div className="row between" style={{ gap: 10, alignItems: 'flex-start' }}>
@@ -515,6 +631,19 @@ export function TrainForDaySheet({
                           <span style={{ fontWeight: 600, color: sel ? 'var(--accent)' : 'var(--ink)' }}>
                             {sel ? '✓ ' : ''}{t(exercise.name)}
                           </span>
+                          {hitsPriority && (
+                            <span
+                              className="badge"
+                              style={{
+                                fontSize: 10,
+                                padding: '1px 6px',
+                                color: '#ef4444',
+                                background: 'color-mix(in srgb, #ef4444 14%, transparent)',
+                              }}
+                            >
+                              {t('Priority')}
+                            </span>
+                          )}
                           {isBest && (
                             <span className="badge sea" style={{ fontSize: 10.5, padding: '1px 6px' }}>{t('Best next')}</span>
                           )}
@@ -541,10 +670,20 @@ export function TrainForDaySheet({
                         </div>
                       </button>
                       {sel ? (
-                        <div className="row" style={{ gap: 4, flexShrink: 0 }}>
-                          <button type="button" className="chip" style={{ padding: '3px 8px', fontSize: 12 }} onClick={() => adjustSets(exercise.id, -1)}>−</button>
-                          <span className="tiny num" style={{ minWidth: 42, textAlign: 'center', fontWeight: 600 }}>{sel.sets} {t('sets')}</span>
-                          <button type="button" className="chip" style={{ padding: '3px 8px', fontSize: 12 }} onClick={() => adjustSets(exercise.id, 1)}>+</button>
+                        <div className="stack" style={{ gap: 4, alignItems: 'flex-end', flexShrink: 0 }}>
+                          <div className="row" style={{ gap: 4 }}>
+                            <button type="button" className="chip" style={{ padding: '3px 8px', fontSize: 12 }} onClick={() => adjustSets(exercise.id, -1)}>−</button>
+                            <span className="tiny num" style={{ minWidth: 42, textAlign: 'center', fontWeight: 600 }}>{sel.sets} {t('sets')}</span>
+                            <button type="button" className="chip" style={{ padding: '3px 8px', fontSize: 12 }} onClick={() => adjustSets(exercise.id, 1)}>+</button>
+                          </div>
+                          <button
+                            type="button"
+                            className="btn ghost tiny"
+                            style={{ minHeight: 0, padding: '2px 6px', fontSize: 11.5 }}
+                            onClick={() => setSetupSwapFor(isSwapping ? null : exercise.id)}
+                          >
+                            {isSwapping ? t('Close') : t('Swap')}
+                          </button>
                         </div>
                       ) : (
                         <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12, flexShrink: 0 }} onClick={() => toggleExercise(exercise.id)}>
@@ -552,6 +691,26 @@ export function TrainForDaySheet({
                         </button>
                       )}
                     </div>
+                    {sel && (
+                      <Expandable open={!!isSwapping}>
+                        <div className="popover-origin-tr" style={{ marginTop: 8, padding: 10, borderRadius: 'var(--radius-inner)', background: 'var(--surface-2)', border: '1px solid var(--line)' }}>
+                          <div className="eyebrow" style={{ marginBottom: 6 }}>{t('Muscle-matched replacements')}</div>
+                          <div className="chips" style={{ gap: 6 }}>
+                            {setupAlts.map((alt) => (
+                              <button
+                                key={alt.exercise.id}
+                                type="button"
+                                className="chip"
+                                style={{ padding: '4px 10px', fontSize: 12 }}
+                                onClick={() => swapPickedExercise(exercise.id, alt.exercise.id)}
+                              >
+                                {t(alt.exercise.name)} · <span className="num muted">{alt.matchPct}%</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </Expandable>
+                    )}
                   </li>
                 );
               })}

@@ -6,7 +6,9 @@ import {
   EXERCISE_MUSCLE_MATRIX,
   MUSCLE_GROUPS,
   rankExercisesForGroups,
+  suggestCompleteWorkout,
   suggestReplacements,
+  WORKOUT_PRESETS,
 } from '../domain/muscles';
 
 describe('muscle x exercise matrix (3-tier intensity + benefit ranking)', () => {
@@ -100,5 +102,22 @@ describe('muscle x exercise matrix (3-tier intensity + benefit ranking)', () => 
     expect(alts.every((a) => a.exercise.id !== 'ex:leg-press')).toBe(true);
     // Top replacements for Leg press should be high-similarity quad/glute exercises
     expect(alts[0].matchPct).toBeGreaterThanOrEqual(70);
+  });
+
+  test('suggestCompleteWorkout for Legs covers all leg muscles at high intensity and prioritizes underworked groups', () => {
+    const legs = WORKOUT_PRESETS.find((p) => p.id === 'legs')!;
+    const plan = suggestCompleteWorkout(SEED_EXERCISES, legs.groups, [], undefined, ['hamstrings', 'calves'], 8);
+    expect(plan.length).toBeGreaterThanOrEqual(4);
+    expect(plan.length).toBeLessThanOrEqual(8);
+
+    const cov = coverageForExercises(plan.map((p) => p.exerciseId), legs.groups);
+    expect(cov.allHigh).toBe(true);
+    // Priority muscles (hamstrings/calves) get 4 sets
+    expect(plan.some((p) => p.hitsPriority && p.sets === 4)).toBe(true);
+
+    // Respects excludedEquipment
+    const noMachines = suggestCompleteWorkout(SEED_EXERCISES, legs.groups, ['Machine'], undefined, [], 8);
+    const byId = new Map(SEED_EXERCISES.map((e) => [e.id, e]));
+    expect(noMachines.every((p) => byId.get(p.exerciseId)?.equipment !== 'Machine')).toBe(true);
   });
 });
