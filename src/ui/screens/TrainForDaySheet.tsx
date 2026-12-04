@@ -695,14 +695,28 @@ export function TrainForDaySheet({
                             <span className="tiny num" style={{ minWidth: 42, textAlign: 'center', fontWeight: 600 }}>{sel.sets} {t('sets')}</span>
                             <button type="button" className="chip" style={{ padding: '3px 8px', fontSize: 12 }} onClick={() => adjustSets(exercise.id, 1)}>+</button>
                           </div>
-                          <button
-                            type="button"
-                            className="btn ghost tiny"
-                            style={{ minHeight: 0, padding: '2px 6px', fontSize: 11.5 }}
-                            onClick={() => setSetupSwapFor(isSwapping ? null : exercise.id)}
-                          >
-                            {isSwapping ? t('Close') : t('Swap')}
-                          </button>
+                          <div className="row" style={{ gap: 6 }}>
+                            <button
+                              type="button"
+                              className="btn ghost tiny"
+                              style={{ minHeight: 0, padding: '2px 6px', fontSize: 11.5 }}
+                              onClick={() => setSetupSwapFor(isSwapping ? null : exercise.id)}
+                            >
+                              {isSwapping ? t('Close') : t('Swap')}
+                            </button>
+                            <button
+                              type="button"
+                              className="btn ghost danger tiny"
+                              style={{ minHeight: 0, padding: '2px 6px', fontSize: 14, lineHeight: 1 }}
+                              aria-label={t('Remove')}
+                              onClick={() => {
+                                if (isSwapping) setSetupSwapFor(null);
+                                toggleExercise(exercise.id);
+                              }}
+                            >
+                              ×
+                            </button>
+                          </div>
                         </div>
                       ) : (
                         <button type="button" className="chip" style={{ padding: '4px 10px', fontSize: 12, flexShrink: 0 }} onClick={() => toggleExercise(exercise.id)}>

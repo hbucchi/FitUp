@@ -393,6 +393,15 @@ export function CustomWorkoutSheet({
                         >
                           +
                         </button>
+                        <button
+                          type="button"
+                          className="btn ghost danger tiny"
+                          style={{ minHeight: 0, padding: '2px 6px', fontSize: 15, lineHeight: 1 }}
+                          aria-label={t('Remove')}
+                          onClick={() => toggleExercise(exercise.id)}
+                        >
+                          ×
+                        </button>
                       </div>
                     ) : (
                       <button
