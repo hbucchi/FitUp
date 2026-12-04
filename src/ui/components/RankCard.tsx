@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRank } from '../../data/useRank';
 import { RANKS, THRESHOLDS, TIERS, label, rankName, tierBlurb, tierName } from '../../domain/xp';
 import { t } from '../../i18n';
@@ -15,15 +15,23 @@ export function RankCard() {
   const r = useRank();
   const scrollRef = useRef<HTMLDivElement>(null);
   const currentRef = useRef<HTMLDivElement>(null);
+  const [scrolledRight, setScrolledRight] = useState(false);
   const { rubberStyle, rubberHandlers } = useHorizontalRubberBand(scrollRef);
 
-  // Auto-scroll horizontal strip so the user's current level is visible with generous left breathing room
+  // Auto-scroll horizontal strip so the user's current level is visible with clean left padding
   useEffect(() => {
     const container = scrollRef.current;
     const node = currentRef.current;
     if (!container || !node) return;
-    const targetLeft = Math.max(0, node.offsetLeft - 20);
+    if (r.index === 0) {
+      container.scrollTo({ left: 0, behavior: 'auto' });
+      setScrolledRight(false);
+      return;
+    }
+    const relLeft = node.getBoundingClientRect().left - container.getBoundingClientRect().left + container.scrollLeft;
+    const targetLeft = Math.max(0, relLeft - 16);
     container.scrollTo({ left: targetLeft, behavior: 'auto' });
+    setScrolledRight(targetLeft > 2);
   }, [r.index]);
 
   // Group all 36 ranks into their 7 tiers with global indices
@@ -36,6 +44,10 @@ export function RankCard() {
     });
     return { tierIndex: ti, title: label(tierName(ti, r.sex), r.sex), symbol: TIER_SYMBOLS[ti] ?? '✦', levels };
   });
+
+  const fadeMask = scrolledRight
+    ? 'linear-gradient(to right, transparent 0, #000 14px, #000 calc(100% - 24px), transparent 100%)'
+    : 'linear-gradient(to right, #000 0, #000 calc(100% - 24px), transparent 100%)';
 
   return (
     <section className="card">
@@ -74,18 +86,20 @@ export function RankCard() {
         </div>
         <div
           ref={scrollRef}
-          className="scroll-fade-x"
+          onScroll={(e) => setScrolledRight(e.currentTarget.scrollLeft > 2)}
           {...rubberHandlers}
           style={{
+            position: 'relative',
             display: 'flex',
             alignItems: 'stretch',
             gap: 10,
             overflowX: 'auto',
-            padding: '2px 24px 8px 20px',
-            scrollPaddingLeft: 20,
-            margin: '0 -6px',
+            padding: '2px 24px 8px 4px',
+            scrollPaddingLeft: 8,
             WebkitOverflowScrolling: 'touch',
             scrollSnapType: 'x proximity',
+            WebkitMaskImage: fadeMask,
+            maskImage: fadeMask,
             ...rubberStyle,
           }}
         >
