@@ -17,12 +17,12 @@ export function RankCard() {
   const currentRef = useRef<HTMLDivElement>(null);
   const { rubberStyle, rubberHandlers } = useHorizontalRubberBand(scrollRef);
 
-  // Auto-scroll horizontal strip so the user's current level is visible at the left edge
+  // Auto-scroll horizontal strip so the user's current level is visible with generous left breathing room
   useEffect(() => {
     const container = scrollRef.current;
     const node = currentRef.current;
     if (!container || !node) return;
-    const targetLeft = Math.max(0, node.offsetLeft - 12);
+    const targetLeft = Math.max(0, node.offsetLeft - 20);
     container.scrollTo({ left: targetLeft, behavior: 'auto' });
   }, [r.index]);
 
@@ -81,8 +81,9 @@ export function RankCard() {
             alignItems: 'stretch',
             gap: 10,
             overflowX: 'auto',
-            padding: '2px 14px 8px',
-            margin: '0 -14px',
+            padding: '2px 24px 8px 20px',
+            scrollPaddingLeft: 20,
+            margin: '0 -6px',
             WebkitOverflowScrolling: 'touch',
             scrollSnapType: 'x proximity',
             ...rubberStyle,
